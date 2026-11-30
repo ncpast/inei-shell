@@ -13,7 +13,8 @@ VER="$(pkg-config --modversion hyprland | cut -d. -f1,2)"
 echo "Hyprland $VER"
 
 echo "== hyprbars =="
-git clone -q --depth 1 https://github.com/hyprwm/hyprland-plugins "$SRC/hp"
+git clone -q --depth 1 -b "v$VER.0" https://github.com/hyprwm/hyprland-plugins "$SRC/hp" \
+  || git clone -q --depth 1 https://github.com/hyprwm/hyprland-plugins "$SRC/hp"
 make -C "$SRC/hp/hyprbars" -j"$(nproc)"
 cp "$SRC/hp/hyprbars/hyprbars.so" "$OUT/"
 

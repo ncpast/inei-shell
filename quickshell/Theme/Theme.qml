@@ -45,7 +45,7 @@ QtObject {
     readonly property real colored_icon_highlight:  0.15        // glossy horizontal band across the logo, 0 = none
     // tinted
     readonly property real desktop_icon_tint_opacity:  1        // how visible the tinted icon is
-    readonly property real desktop_icon_tile_opacity:  0.55     // dark tile behind the glyph (glass shows through the rest)
+    readonly property real desktop_icon_tile_opacity:  0.9        // dark tile behind the glyph (glass shows through the rest)
     readonly property real desktop_icon_gloss:         0.12     // sheen across the top, 0..~0.3
     readonly property real desktop_icon_glass_opacity: 0.3      // frosting over the blurred glass: 0 = clear, 1 = solid
     readonly property real desktop_icon_glass_blur:    0.5      // 0..1
@@ -142,6 +142,7 @@ QtObject {
         { name: "Brave",        icon: "brave",    command: ["brave"],     match: ["brave-browser"] },
         { name: "Terminal",     icon: "terminal", command: ["kitty"],     match: ["kitty"] },
         { name: "Code",         icon: "codium",   command: ["codium"],    match: [] },
+        { name: "GIMP",         icon: "gimp",     command: ["gimp"],    match: [] },
         { name: "Discord",      icon: "discord",  command: ["discord"],   match: [] },
         { name: "Telegram",     icon: "telegram", command: ["flatpak", "run", "org.telegram.desktop"], match: [] },
         { name: "Steam",        icon: "steam",    command: ["steam"],     match: [] },
