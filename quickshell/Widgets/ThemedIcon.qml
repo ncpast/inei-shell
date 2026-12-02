@@ -8,7 +8,8 @@ import "../Utils"
 // An app icon drawn the way the theme says, shared by the desktop and the top bar:
 //   normal                      as is
 //   Theme.darkModeIcons         white parts darkened (shaders/dark_icon.frag)
-//   Theme.coloredIcons          dark tile with the logo in the tile's colour (shaders/colored_icon.frag)
+//   Theme.coloredIcons          dark tile (white in light mode) with the logo in the accent colour
+//                               (shaders/colored_icon.frag)
 //   Theme.tintDesktopIcons      iOS-style tinted: dark translucent accent tile, bright accent
 //                               glyph, gradients and a sheen (shaders/tinted_icon.frag);
 //                               with `wallpaper` set, also frosted glass behind it (the wallpaper
@@ -161,12 +162,15 @@ Item {
         sourceComponent: ShaderEffect {
             visible: img.status === Image.Ready
             property variant source: img
-            property color darkColor: Theme.desktop_icon_dark_color
-            property real keepWhite: root.appOptions.keepWhite ? 1 : 0
-            property real lift: Theme.colored_icon_lift
-            property real highlight: Theme.colored_icon_highlight
-            property real rim: Theme.dark_icon_rim
+            property color tint: Theme.accent
+            property color tileColor: Theme.darkModeIcons ? Theme.desktop_icon_dark_color : Theme.desktop_icon_light_color
+            property real lightTile: Theme.darkModeIcons ? 0 : 1
             property real gradient: Theme.dark_icon_gradient
+            property real rim: Theme.dark_icon_rim
+            property real gloss: Theme.desktop_icon_gloss
+            property real glyphScale: root.appOptions.glyphScale ?? 1
+            property real glyphDetail: root.appOptions.detail ? 1 : 0
+            property real detailRef: root.appOptions.detailRef ?? 0.3
             fragmentShader: Qt.resolvedUrl("shaders/colored_icon.frag.qsb")
             layer.enabled: true
             layer.smooth: true

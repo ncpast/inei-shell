@@ -12,37 +12,32 @@ QtObject {
 
     // App Icon Styles //
     // If several are on: tinted > coloured > dark mode.
-    property bool tintDesktopIcons: true       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
-    property bool coloredIcons:     false       // dark tile, logo in the tile's own colours (Steam: blue on dark)
+    property bool tintDesktopIcons: false       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
+    property bool coloredIcons:     true        // dark tile (white if darkModeIcons is off), logo in the accent colour
     property bool darkModeIcons:    true        // white parts (logos, tiles) turn desktop_icon_dark_color
 
     // Per app. Key: any name resolving to the app's icon (icon name, desktop entry id, window class).
     //   darkMode: false    dark mode leaves this app as it is
     //   keepWhite: true    keep white enclosed by the logo (Brave's face) when darkening
     //   coloredIcon: bool  coloured mode for this app or not, overriding coloredIcons
-    //   glyphScale: < 1    tinted mode: shrink a symbol that runs off its tile
-    //   detail: true       tinted mode: keep the symbol's parts distinguishable (a calculator's screen and
+    //   glyphScale: < 1    tinted / coloured mode: shrink a symbol that runs off its tile
+    //   detail: true       tinted / coloured mode: keep the symbol's parts distinguishable (a calculator's screen and
     //                      keys) instead of one flat colour
     //   detailRef: 0..1    with detail: x position where the symbol's main body is plain (default 0.3), the
     //                      brightness there is what lighter parts (a screen) are compared against
     
     readonly property var iconOptions: ({
         "brave":            { keepWhite: true },
-        "codium":           { darkMode: false },
         "nautilus":         { keepWhite: true },
         "calc":             { darkMode: false, detail: true },
-        "steam":            { coloredIcon: darkModeIcons },
-        "discord":          { coloredIcon: darkModeIcons },
-        "counter-strike-2": { coloredIcon: darkModeIcons, glyphScale: 0.9 }
+        "counter-strike-2": { glyphScale: 0.9 }
     })
 
     // dark mode + coloured
-    readonly property color desktop_icon_dark_color: Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
+    readonly property color desktop_icon_dark_color:  Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
+    readonly property color desktop_icon_light_color: Qt.rgba(1, 1, 1, 1)       // coloured, with darkModeIcons off
     readonly property real dark_icon_gradient: 0.13             // tile lighter at the top than the bottom, 0 = flat
     readonly property real dark_icon_rim:      0.3              // light bevel along the edge (top left + bottom right), 0 = none
-    // coloured
-    readonly property real colored_icon_lift:       0.3         // brighten the logo's colours: 0 = original, 1 = full
-    readonly property real colored_icon_highlight:  0.15        // glossy horizontal band across the logo, 0 = none
     // tinted
     readonly property real desktop_icon_tint_opacity:  1        // how visible the tinted icon is
     readonly property real desktop_icon_tile_opacity:  0.9        // dark tile behind the glyph (glass shows through the rest)
