@@ -178,7 +178,7 @@ Item {
         sourceComponent: ShaderEffect {
             visible: img.status === Image.Ready
             property variant source: img
-            property color tint: Theme.colored_icon_color
+            property color tint: Theme.icon_color
             property color tileColor: Theme.darkModeIcons ? Theme.desktop_icon_dark_color : Theme.desktop_icon_light_color
             property real lightTile: Theme.darkModeIcons ? 0 : 1
             property real gradient: Theme.dark_icon_gradient
@@ -219,7 +219,7 @@ Item {
             visible: img.status === Image.Ready
             opacity: Theme.desktop_icon_tint_opacity
             property variant source: img
-            property color tint: Theme.accent
+            property color tint: Theme.icon_color
             property real tileOpacity: Theme.desktop_icon_tile_opacity
             property real gloss: Theme.desktop_icon_gloss
             property real glyphScale: root.appOptions.glyphScale ?? 1

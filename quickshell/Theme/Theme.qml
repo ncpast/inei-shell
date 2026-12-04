@@ -34,16 +34,16 @@ QtObject {
         "counter-strike-2": { glyphScale: 0.9 }
     })
 
+    // coloured + tinted: the accent colour the icons are drawn in, its saturation scaled (1 = as is; capped at full)
+    readonly property real icon_saturation: 0
+    readonly property color icon_color: Qt.hsva(Math.max(0, accent.hsvHue),
+        Math.min(1, accent.hsvSaturation * icon_saturation),
+        accent.hsvValue, accent.a)   // coloured: the symbol; tinted: the tile's tint and the symbol
     // dark mode + coloured
     readonly property color desktop_icon_dark_color:  Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
     readonly property color desktop_icon_light_color: Qt.rgba(1, 1, 1, 1)       // coloured, with darkModeIcons off
     readonly property real dark_icon_gradient: 0.13             // tile lighter at the top than the bottom, 0 = flat
     readonly property real dark_icon_rim:      0.3              // light bevel along the edge (top left + bottom right), 0 = none
-    // coloured
-    readonly property real colored_icon_saturation: 1.5
-    readonly property color colored_icon_color: Qt.hsva(Math.max(0, accent.hsvHue),
-        Math.min(1, accent.hsvSaturation * colored_icon_saturation),
-        accent.hsvValue, accent.a)   // the symbol's colour
     // tinted
     readonly property real desktop_icon_tint_opacity:  1        // how visible the tinted icon is
     readonly property real desktop_icon_tile_opacity:  0.2      // dark tile behind the glyph (glass shows through the rest)

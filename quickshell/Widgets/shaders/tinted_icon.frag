@@ -21,7 +21,7 @@ layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    vec4 tint;          // Theme.accent
+    vec4 tint;          // Theme.icon_color (the accent)
     float tileOpacity;  // how solid the dark tile is (the glass shows through the rest)
     float gloss;        // strength of the sheen across the top
     float glyphScale;   // < 1 shrinks the glyph towards the centre (for glyphs that run off the tile)
