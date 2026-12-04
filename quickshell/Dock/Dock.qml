@@ -71,11 +71,6 @@ Variants {
                 readonly property real maxIcon: base * mag
                 readonly property real overflow: maxIcon - base      // how far a magnified icon reaches above the dock
                 readonly property real pad: Theme.dock_padding
-                // The most alpha a plain stretch of an icon's stack (what iconMask holds) has inside the bar, where the dock is
-                // cut out: its frosting (ThemedIcon's, at least minGlassAlpha), the blurred copy of the dock's background
-                // under it and the tinted tile. cutout.frag caps its own reading of the local alpha with it.
-                readonly property real iconStackAlpha: (1 - (1 - Math.max(Theme.desktop_icon_glass_opacity, 0.55))
-                    * (1 - Theme.dock_opacity) * (1 - Theme.desktop_icon_tint_opacity * Theme.desktop_icon_tile_opacity))
                 readonly property real gap: Theme.dock_spacing
                 readonly property real dividerW: 2
                 readonly property real barH: base + 2 * pad
@@ -551,54 +546,12 @@ Variants {
                         onCanceled: pressedIndex = -1
                     }
 
-                    // A copy of the dock's bar (background + rim, without the icons) for the icons' frosted glass to
-                    // blur: the icons are children of the bar, so the bar itself can't be their source. Follows the
-                    // bar's position; what lies outside it is transparent, there the glass shows Hyprland's blur of
-                    // whatever is behind the dock (see ThemedIcon translucentGlass).
-                    Item {
-                        id: barBackdrop
-                        x: bar.x
-                        y: bar.y
-                        width: bar.width
-                        height: bar.height
-                        visible: false
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: bar.radius
-                            color: bar.glassColor
-                        }
-
-                        Rectangle {
-                            id: backdropRimShape
-                            anchors.fill: parent
-                            radius: bar.radius
-                            visible: false
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.textureSize: bar.texSize
-                        }
-
-                        ShaderEffect {
-                            anchors.fill: parent
-                            property variant source: backdropRimShape
-                            property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
-                            property real rimPx: Theme.rim_width
-                            property real strength: Theme.rim_opacity
-                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/glass_rim.frag.qsb")
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.mipmap: true
-                            layer.textureSize: bar.texSize
-                        }
-                    }
-
                     Rectangle {
                         id: bar
                         width: win.live.width + 2 * win.pad
                         height: win.barH
                         radius: Theme.dock_radius
-                        color: "transparent"    // the background is barVisual's, so it can be cut out under the icons
+                        color: "transparent"    // the background is the union's (unionFrame), which includes the icons' shapes
                         readonly property color glassColor: Qt.rgba(Theme.background1.r, Theme.background1.g, Theme.background1.b, Theme.dock_opacity)
 
                         readonly property real hiddenMargin: -(height + win.shadowPad + 10)
@@ -622,20 +575,100 @@ Variants {
                         // size that differs a little from the item's only changes the resolution.)
                         readonly property size texSize: Qt.size(Math.ceil(width / 64) * 64 * 4, Math.ceil(height / 8) * 8 * 4)
 
+                        // The dock's shape: the bar and every icon's silhouette as ONE shape, so an icon that
+                        // magnifies past the bar's top edge is part of the dock (one fill, one rim, no edge of the
+                        // bar showing through it). White shapes in one layer, composited with "over", which for
+                        // coverage is a union; it's the mask of the fill and the source of the rim and the shadow's cut-out.
+                        // The frame reaches shadowPad around the bar, and overflow further up for the icons.
+                        Item {
+                            id: unionFrame
+                            readonly property real padX: win.shadowPad
+                            readonly property real padTop: win.shadowPad + win.overflow
+                            x: -padX
+                            y: -padTop
+                            width: bar.width + 2 * padX
+                            height: bar.height + padTop + win.shadowPad
+                            visible: false
+                            layer.enabled: true
+                            layer.smooth: true
+                            layer.mipmap: true
+                            // stepped sizes (the dock's width changes with every frame of the magnification)
+                            layer.textureSize: Qt.size(Math.ceil(width / 64) * 64 * 4, Math.ceil(height / 8) * 8 * 4)
+
+                            Rectangle {
+                                x: unionFrame.padX
+                                y: unionFrame.padTop
+                                width: bar.width
+                                height: bar.height
+                                radius: bar.radius
+                                color: "white"
+                            }
+
+                            // the icons' silhouettes, where and how large the real icons are (they follow the same
+                            // sizes, press scale and fade as the cells below)
+                            Repeater {
+                                model: dockModel
+                                delegate: Item {
+                                    id: sil
+                                    required property int index
+                                    required property string kind
+                                    required property string icon
+                                    required property string addrs
+
+                                    readonly property bool running: kind === "app" && addrs !== ""
+                                    readonly property real size: win.live.sizes[index] ?? win.base
+                                    readonly property real fullW: win.live.fulls[index] ?? win.base
+                                    readonly property bool pressed: win.hoveredIndex === index && mouse.pressedIndex === index
+                                    property real k: pressed ? 0.9 : 1
+                                    Behavior on k { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    readonly property real s: size * k
+
+                                    // (a minimized window's snapshot has a solid backing of its own)
+                                    visible: kind !== "divider" && !(kind === "minimized" && Theme.dock_minimized_preview)
+                                    opacity: win.live.pres[index] ?? 1
+                                    width: s
+                                    height: s
+                                    x: unionFrame.padX + row.x + (win.live.lefts[index] ?? 0) + fullW / 2 - s / 2
+                                    y: unionFrame.padTop + row.y + win.base - s
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: AppIcons.resolve(sil.icon)
+                                        sourceSize: Qt.size(win.maxIcon * 2, win.maxIcon * 2)
+                                        smooth: true
+                                        mipmap: true
+                                    }
+
+                                    // a running app's border (in the cell's whole rect, which is larger than the icon's
+                                    // shape) is part of the dock too: the fill and the blur behind it reach under the border
+                                    Rectangle {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.bottom: parent.bottom
+                                        width: sil.fullW * sil.k
+                                        height: sil.s
+                                        radius: sil.s * Theme.dock_icon_corner
+                                        color: "white"
+                                        opacity: sil.running ? 1 : 0
+                                        Behavior on opacity { NumberAnimation { duration: Theme.animDuration; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                            }
+                        }
+
                         // Drop shadow (Theme.shadow_*), behind the dock and following it. Cut out under the dock
-                        // itself: the dock is translucent, so a shadow showing through would grey it.
+                        // itself (the union, icons included): the dock is translucent, so a shadow showing through
+                        // would grey it.
                         Item {
                             id: barShadow
-                            readonly property real pad: win.shadowPad
                             z: -1
-                            x: -pad
-                            y: -pad
-                            width: bar.width + 2 * pad
-                            height: bar.height + 2 * pad
+                            x: unionFrame.x
+                            y: unionFrame.y
+                            width: unionFrame.width
+                            height: unionFrame.height
 
                             RectangularShadow {
-                                x: barShadow.pad
-                                y: barShadow.pad
+                                x: unionFrame.padX
+                                y: unionFrame.padTop
                                 width: bar.width
                                 height: bar.height
                                 radius: bar.radius
@@ -644,110 +677,59 @@ Variants {
                                 color: Theme.shadow_color
                             }
 
-                            // the dock's shape, 1 px smaller so the mask's soft edge falls under the dock
-                            Item {
-                                id: barShadowHole
-                                anchors.fill: parent
-                                visible: false
-                                layer.enabled: true
-                                Rectangle {
-                                    x: barShadow.pad + 1
-                                    y: barShadow.pad + 1
-                                    width: bar.width - 2
-                                    height: bar.height - 2
-                                    radius: bar.radius - 1
-                                }
-                            }
-
+                            visible: false
                             layer.enabled: true
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskInverted: true
-                                maskSource: barShadowHole
-                            }
+                            layer.smooth: true
                         }
 
-                        // The dock's background and glass rim. With tinted icons they're cut out under every icon
-                        // (iconMask: what the icons cover), so the icons' glass blurs the dock instead of showing it
-                        // sharp through itself (the rim line, the dock's edge); the blurred copy is barBackdrop.
-                        // The bar is drawn into barVisual (hidden) with a margin around it, so the cut-out's mask
-                        // doesn't end exactly at the dock's rim; barCut is what's shown.
-                        Item {
-                            id: barVisual
-                            readonly property real m: 8
-                            x: -m
-                            y: -m
-                            width: bar.width + 2 * m
-                            height: bar.height + 2 * m
-
-                            Item {
-                                anchors.fill: parent
-                                anchors.margins: barVisual.m
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: bar.radius
-                                    color: bar.glassColor
-                                }
-
-                                // Glass rim
-                                Rectangle {
-                                    id: rimShape
-                                    anchors.fill: parent
-                                    radius: bar.radius
-                                    visible: false
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                    layer.textureSize: bar.texSize
-                                }
-
-                                ShaderEffect {
-                                    anchors.fill: parent
-                                    property variant source: rimShape
-                                    property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
-                                    property real rimPx: Theme.rim_width
-                                    property real strength: Theme.rim_opacity
-                                    fragmentShader: Qt.resolvedUrl("../Widgets/shaders/glass_rim.frag.qsb")
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                    layer.mipmap: true
-                                    layer.textureSize: bar.texSize
-                                }
-                            }
-                        }
-
-                        ShaderEffectSource {
-                            id: barSource
-                            sourceItem: barVisual
-                            hideSource: true
-                            visible: false
-                            textureSize: bar.texSize
-                        }
-
+                        // the shadow, minus the union's shape (union_fill.frag averages the union's texture per pixel,
+                        // which keeps the cut's edge anti-aliased)
                         ShaderEffect {
-                            id: barCut
-                            x: barVisual.x
-                            y: barVisual.y
-                            width: barVisual.width
-                            height: barVisual.height
-                            property variant source: barSource
-                            property variant mask: iconMask
-                            property real glassAlphaMax: Theme.tintDesktopIcons ? win.iconStackAlpha : 0     // not tinted: nothing is cut
-                            property size reach: Qt.size(3 / width, 3 / height)
-                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/cutout.frag.qsb")
+                            x: unionFrame.x
+                            y: unionFrame.y
+                            width: unionFrame.width
+                            height: unionFrame.height
+                            z: -1
+                            property variant source: barShadow
+                            property variant mask: unionFrame
+                            property color color: "transparent"
+                            property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
+                            property real inv: 1
+                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/union_fill.frag.qsb")
                         }
 
-                        // what the icons cover (the row, around the bar), as the mask
-                        ShaderEffectSource {
-                            id: iconMask
-                            x: -barVisual.m
-                            y: -barVisual.m
-                            width: bar.width + 2 * barVisual.m
-                            height: bar.height + 2 * barVisual.m
-                            visible: false
-                            sourceItem: row
-                            sourceRect: Qt.rect(-win.pad - barVisual.m, -win.pad - barVisual.m, width, height)
-                            textureSize: Qt.size(Math.ceil(width / 64) * 64 * 3, Math.ceil(height / 8) * 8 * 3)
+                        // The dock's background: dock colour in the union's shape
+                        ShaderEffect {
+                            x: unionFrame.x
+                            y: unionFrame.y
+                            width: unionFrame.width
+                            height: unionFrame.height
+                            property variant source: unionFrame
+                            property variant mask: unionFrame
+                            property color color: bar.glassColor
+                            property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
+                            property real inv: 0
+                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/union_fill.frag.qsb")
+                        }
+
+                        // Glass rim, along the union's outline. The light runs over the bar's height (lightTop / lightSpan),
+                        // so the bar's top edge is lit as it always was, and an icon sticking out above it gets the top light.
+                        ShaderEffect {
+                            x: unionFrame.x
+                            y: unionFrame.y
+                            width: unionFrame.width
+                            height: unionFrame.height
+                            property variant source: unionFrame
+                            property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
+                            property real rimPx: Theme.rim_width
+                            property real strength: Theme.rim_opacity
+                            property real lightTop: unionFrame.padTop / height
+                            property real lightSpan: bar.height / height
+                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/glass_rim_span.frag.qsb")
+                            layer.enabled: true
+                            layer.smooth: true
+                            layer.mipmap: true
+                            layer.textureSize: unionFrame.layer.textureSize
                         }
 
                         // Icons //
@@ -831,10 +813,11 @@ Variants {
                                                 scale: cell.pressed ? 0.9 : 1
                                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-                                            // glow of a running app
+                                            // glow of a running app (with no blur it would be a filled tile, which the icon's
+                                            // translucent tile lets through: no glow then)
                                             RectangularShadow {
                                                 anchors.fill: parent
-                                                visible: opacity > 0
+                                                visible: opacity > 0 && Theme.dock_glow_blur > 0
                                                 opacity: cell.running ? 1 : 0
                                                 radius: cell.corner
                                                 blur: Theme.dock_glow_blur
@@ -856,8 +839,7 @@ Variants {
                                                 source: cell.isDivider ? "" : AppIcons.resolve(cell.icon)
                                                 sourceSize: Qt.size(win.maxIcon * 2, win.maxIcon * 2)
                                                 appName: cell.icon
-                                                wallpaper: barBackdrop
-                                                translucentGlass: true
+                                                joinedGlass: true
 
                                                 // hover: lighter, press: darker (as the desktop icons); the layer is rendered at
                                                 // twice the size so the icon stays sharp when it's scaled
@@ -985,8 +967,7 @@ Variants {
                                                         source: preview.wanted ? AppIcons.resolve(cell.icon) : ""
                                                         sourceSize: Qt.size(width * 2, height * 2)
                                                         appName: cell.icon
-                                                        wallpaper: barBackdrop
-                                                        translucentGlass: true
+                                                        joinedGlass: true
                                                     }
                                                 }
                                             }

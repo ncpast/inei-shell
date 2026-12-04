@@ -25,15 +25,11 @@ Item {
     property string appName: ""
     // An Image showing the wallpaper where it is on screen (e.g. Desktop.qml's), in the same window.
     // Set: tinted icons get frosted glass + rim. Unset (top bar): no glass.
-    // (any Item works as the thing to blur: the dock gives a copy of its own bar, so the icons blur the dock's
-    // background and border under them)
     property Item wallpaper: null
-    // Set where the icon's surface is blurred by Hyprland (the dock's layer rule blurs whatever is behind it,
-    // windows included) and `wallpaper` doesn't cover the whole icon (the dock's bar doesn't, a magnified icon
-    // sticks out of it): the glass stays translucent, so that blur shows through. Hyprland only blurs where the
-    // layer's alpha is at least the rule's ignore_alpha (0.5), so the frosting never goes below that.
-    property bool translucentGlass: false
-    readonly property real minGlassAlpha: 0.55
+    // Set where the host draws the glass behind the icon itself, as one shape with whatever the icon sits on (the
+    // dock fills bar + icon silhouettes as a single union): the icon keeps its rim but draws no glass of its own,
+    // so there is no second, differently coloured layer in its shape.
+    property bool joinedGlass: false
     // supersampling for the themed (shader) layers: they render at this many times the icon's size
     // and are scaled down smoothly, which anti-aliases the edges the shaders produce
     property real supersample: 4
@@ -61,7 +57,7 @@ Item {
     // the app's own coloredIcon setting (true or false) overrides the global Theme.coloredIcons
     readonly property bool colored: !tinted && (appOptions.coloredIcon ?? Theme.coloredIcons)
     readonly property bool dark: Theme.darkModeIcons && !tinted && !colored && (appOptions.darkMode ?? true)
-    readonly property bool glassy: tinted && wallpaper !== null
+    readonly property bool glassy: tinted && (wallpaper !== null || joinedGlass)
     readonly property alias status: img.status
 
     // ---- Glass (behind the icon) ----------------------------------------------------------------
@@ -69,7 +65,7 @@ Item {
     // (Theme.desktop_icon_glass_opacity) on top.
     Loader {
         anchors.fill: parent
-        active: root.glassy
+        active: root.glassy && !root.joinedGlass
         sourceComponent: Item {
             id: glass
             visible: root.wallpaper.status === undefined || root.wallpaper.status === Image.Ready
@@ -106,7 +102,7 @@ Item {
                 source: glassSource
                 autoPaddingEnabled: false
                 blurEnabled: true
-                blurMax: 64
+                blurMax: 64     // MultiEffect's maximum; a larger value switches the blur off
                 blur: Theme.desktop_icon_glass_blur
                 visible: false
             }
@@ -138,7 +134,6 @@ Item {
                 anchors.fill: glassSource
                 source: glassFrost
                 maskSource: glassShape
-                visible: !root.translucentGlass
             }
 
             OpacityMask {
@@ -159,7 +154,7 @@ Item {
                 anchors.fill: glassSource
                 source: glassFrost
                 maskSource: glassShape
-                opacity: root.translucentGlass ? Math.max(Theme.desktop_icon_glass_opacity, root.minGlassAlpha) : Theme.desktop_icon_glass_opacity
+                opacity: Theme.desktop_icon_glass_opacity
                 visible: opacity > 0
             }
         }
