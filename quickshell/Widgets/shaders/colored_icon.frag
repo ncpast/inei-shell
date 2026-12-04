@@ -6,6 +6,7 @@
 //   - the tile: darkColor / lightColor, lighter at the top and darker at the bottom (`gradient`),
 //     with a thin light bevel along the icon's edge (`rim`), like the icon theme's own dark icons
 //   - the symbol: found like in tinted_icon.frag, then painted accent instead of the tile's colours
+// No sheen: the dark icons the tile stands in for already have their own gloss.
 //
 // The tile's colours are sampled just inside the icon's edge (any colour seen at 3+ points, so
 // gradient and two-tone tiles work); pixels that differ from all of them are the symbol. Icons
@@ -31,12 +32,11 @@ layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    vec4 tint;          // Theme.accent: the symbol's colour
+    vec4 tint;          // Theme.colored_icon_color: the symbol's colour
     vec4 tileColor;     // the tile: Theme.desktop_icon_dark_color, or the light one in light mode
     float lightTile;    // 1: the tile is light (the symbol is not brightened, it would vanish on it)
     float gradient;     // how much lighter the tile is at the top than at the bottom
     float rim;          // 0..1: strength of the light bevel along the tile's edge (0 = none)
-    float gloss;        // strength of the sheen across the top (Theme.desktop_icon_gloss)
     float glyphScale;   // < 1 shrinks the symbol towards the centre (for symbols that run off the tile)
     float glyphDetail;  // 1: the symbol's strength follows its colours (see above), 0: flat
     float detailRef;    // detail mode: x (0..1) where the symbol's main body is plain, to compare against
@@ -166,12 +166,6 @@ void main() {
     vec3 glyphDark  = mix(mix(tint.rgb, vec3(1.0), 0.40), tint.rgb, y);
     vec3 glyphLight = mix(tintLight, tintLight * 0.75, y);
     vec3 glyphCol = mix(glyphDark, glyphLight, lightTile);
-
-    // soft sheen over the top part (as in tinted_icon.frag); on a light tile only the symbol gets it,
-    // the tile is already as light as it gets
-    float sheen = gloss * (1.0 - smoothstep(0.0, 0.55, y));
-    glyphCol += vec3(sheen * 0.5) * (1.0 - lightTile);
-    tile += vec3(sheen) * (1.0 - lightTile);
 
     float gl = glyph * level;
     vec3 rgb = mix(tile, glyphCol, gl);

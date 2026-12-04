@@ -47,7 +47,7 @@ ShellRoot {
         Scope {
             VolumeOSD {}
             Search {}
-            Desktop {}
+            // Desktop {}
             FocusBackdrop {}
             Notifications { id: notifications }
             UsbMonitor { notifications: notifications }

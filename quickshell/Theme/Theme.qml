@@ -12,8 +12,8 @@ QtObject {
 
     // App Icon Styles //
     // If several are on: tinted > coloured > dark mode.
-    property bool tintDesktopIcons: false       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
-    property bool coloredIcons:     true        // dark tile (white if darkModeIcons is off), logo in the accent colour
+    property bool tintDesktopIcons: true       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
+    property bool coloredIcons:     true       // dark tile (white if darkModeIcons is off), logo in the accent colour
     property bool darkModeIcons:    true        // white parts (logos, tiles) turn desktop_icon_dark_color
 
     // Per app. Key: any name resolving to the app's icon (icon name, desktop entry id, window class).
@@ -28,6 +28,7 @@ QtObject {
     
     readonly property var iconOptions: ({
         "brave":            { keepWhite: true },
+        "codium":           { darkMode: false },
         "nautilus":         { keepWhite: true },
         "calc":             { darkMode: false, detail: true },
         "counter-strike-2": { glyphScale: 0.9 }
@@ -38,8 +39,13 @@ QtObject {
     readonly property color desktop_icon_light_color: Qt.rgba(1, 1, 1, 1)       // coloured, with darkModeIcons off
     readonly property real dark_icon_gradient: 0.13             // tile lighter at the top than the bottom, 0 = flat
     readonly property real dark_icon_rim:      0.3              // light bevel along the edge (top left + bottom right), 0 = none
+    // coloured
+    readonly property real colored_icon_saturation: 1.5
+    readonly property color colored_icon_color: Qt.hsva(Math.max(0, accent.hsvHue),
+        Math.min(1, accent.hsvSaturation * colored_icon_saturation),
+        accent.hsvValue, accent.a)   // the symbol's colour
     // tinted
-    readonly property real desktop_icon_tint_opacity:  1        // how visible the tinted icon is
+    readonly property real desktop_icon_tint_opacity: 1        // how visible the tinted icon is
     readonly property real desktop_icon_tile_opacity:  0.9        // dark tile behind the glyph (glass shows through the rest)
     readonly property real desktop_icon_gloss:         0.12     // sheen across the top, 0..~0.3
     readonly property real desktop_icon_glass_opacity: 0.3      // frosting over the blurred glass: 0 = clear, 1 = solid
