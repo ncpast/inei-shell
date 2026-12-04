@@ -25,7 +25,15 @@ Item {
     property string appName: ""
     // An Image showing the wallpaper where it is on screen (e.g. Desktop.qml's), in the same window.
     // Set: tinted icons get frosted glass + rim. Unset (top bar): no glass.
-    property Image wallpaper: null
+    // (any Item works as the thing to blur: the dock gives a copy of its own bar, so the icons blur the dock's
+    // background and border under them)
+    property Item wallpaper: null
+    // Set where the icon's surface is blurred by Hyprland (the dock's layer rule blurs whatever is behind it,
+    // windows included) and `wallpaper` doesn't cover the whole icon (the dock's bar doesn't, a magnified icon
+    // sticks out of it): the glass stays translucent, so that blur shows through. Hyprland only blurs where the
+    // layer's alpha is at least the rule's ignore_alpha (0.5), so the frosting never goes below that.
+    property bool translucentGlass: false
+    readonly property real minGlassAlpha: 0.55
     // supersampling for the themed (shader) layers: they render at this many times the icon's size
     // and are scaled down smoothly, which anti-aliases the edges the shaders produce
     property real supersample: 4
@@ -64,7 +72,7 @@ Item {
         active: root.glassy
         sourceComponent: Item {
             id: glass
-            visible: root.wallpaper.status === Image.Ready
+            visible: root.wallpaper.status === undefined || root.wallpaper.status === Image.Ready
 
             // Blurring only the patch right under the icon averages it into one flat colour at
             // strong blur (nothing around it to blend in). So a larger patch, padded by the blur
@@ -98,7 +106,7 @@ Item {
                 source: glassSource
                 autoPaddingEnabled: false
                 blurEnabled: true
-                blurMax: 32
+                blurMax: 64
                 blur: Theme.desktop_icon_glass_blur
                 visible: false
             }
@@ -109,6 +117,10 @@ Item {
                 id: glassShape
                 anchors.fill: glassSource
                 visible: false
+                // the mask's resolution decides how smooth the glass's edge is: supersampled like the shader layers
+                layer.enabled: true
+                layer.smooth: true
+                layer.textureSize: Qt.size(width * root.supersample, height * root.supersample)
                 Image {
                     x: glass.pad
                     y: glass.pad
@@ -118,6 +130,15 @@ Item {
                     sourceSize: root.sourceSize
                     asynchronous: true
                 }
+            }
+
+            // under the blur: a solid base in the icon's shape. A big blur near the screen's edge (the dock) mixes
+            // in the nothing past it and would turn the glass see-through there
+            OpacityMask {
+                anchors.fill: glassSource
+                source: glassFrost
+                maskSource: glassShape
+                visible: !root.translucentGlass
             }
 
             OpacityMask {
@@ -138,7 +159,7 @@ Item {
                 anchors.fill: glassSource
                 source: glassFrost
                 maskSource: glassShape
-                opacity: Theme.desktop_icon_glass_opacity
+                opacity: root.translucentGlass ? Math.max(Theme.desktop_icon_glass_opacity, root.minGlassAlpha) : Theme.desktop_icon_glass_opacity
                 visible: opacity > 0
             }
         }

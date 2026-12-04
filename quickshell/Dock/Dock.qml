@@ -71,6 +71,11 @@ Variants {
                 readonly property real maxIcon: base * mag
                 readonly property real overflow: maxIcon - base      // how far a magnified icon reaches above the dock
                 readonly property real pad: Theme.dock_padding
+                // The most alpha a plain stretch of an icon's stack (what iconMask holds) has inside the bar, where the dock is
+                // cut out: its frosting (ThemedIcon's, at least minGlassAlpha), the blurred copy of the dock's background
+                // under it and the tinted tile. cutout.frag caps its own reading of the local alpha with it.
+                readonly property real iconStackAlpha: (1 - (1 - Math.max(Theme.desktop_icon_glass_opacity, 0.55))
+                    * (1 - Theme.dock_opacity) * (1 - Theme.desktop_icon_tint_opacity * Theme.desktop_icon_tile_opacity))
                 readonly property real gap: Theme.dock_spacing
                 readonly property real dividerW: 2
                 readonly property real barH: base + 2 * pad
@@ -515,21 +520,6 @@ Variants {
                     }
                     Component.onCompleted: Qt.callLater(applyState)   // after construction: the margin animates in
 
-                    // The wallpaper as awww shows it (screen-sized, centre-cropped), placed at its on-screen
-                    // position in this window. Only a texture source for the icons' frosted glass (the same as
-                    // the desktop icons'; ThemedIcon adds the glass + rim when tinted icons have a wallpaper).
-                    Image {
-                        id: wallImg
-                        x: 0
-                        y: scene.height - win.modelData.height
-                        width: win.modelData.width
-                        height: win.modelData.height
-                        source: Theme.tintDesktopIcons ? Wallpaper.urlFor(win.modelData.name) : ""
-                        sourceSize: Qt.size(width / 2, height / 2)
-                        fillMode: Image.PreserveAspectCrop
-                        visible: false
-                    }
-
                     MouseArea {
                         id: mouse
                         anchors.fill: parent
@@ -561,12 +551,55 @@ Variants {
                         onCanceled: pressedIndex = -1
                     }
 
+                    // A copy of the dock's bar (background + rim, without the icons) for the icons' frosted glass to
+                    // blur: the icons are children of the bar, so the bar itself can't be their source. Follows the
+                    // bar's position; what lies outside it is transparent, there the glass shows Hyprland's blur of
+                    // whatever is behind the dock (see ThemedIcon translucentGlass).
+                    Item {
+                        id: barBackdrop
+                        x: bar.x
+                        y: bar.y
+                        width: bar.width
+                        height: bar.height
+                        visible: false
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: bar.radius
+                            color: bar.glassColor
+                        }
+
+                        Rectangle {
+                            id: backdropRimShape
+                            anchors.fill: parent
+                            radius: bar.radius
+                            visible: false
+                            layer.enabled: true
+                            layer.smooth: true
+                            layer.textureSize: bar.texSize
+                        }
+
+                        ShaderEffect {
+                            anchors.fill: parent
+                            property variant source: backdropRimShape
+                            property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
+                            property real rimPx: Theme.rim_width
+                            property real strength: Theme.rim_opacity
+                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/glass_rim.frag.qsb")
+                            layer.enabled: true
+                            layer.smooth: true
+                            layer.mipmap: true
+                            layer.textureSize: bar.texSize
+                        }
+                    }
+
                     Rectangle {
                         id: bar
                         width: win.live.width + 2 * win.pad
                         height: win.barH
                         radius: Theme.dock_radius
-                        color: Qt.rgba(Theme.background1.r, Theme.background1.g, Theme.background1.b, Theme.dock_opacity)
+                        color: "transparent"    // the background is barVisual's, so it can be cut out under the icons
+                        readonly property color glassColor: Qt.rgba(Theme.background1.r, Theme.background1.g, Theme.background1.b, Theme.dock_opacity)
 
                         readonly property real hiddenMargin: -(height + win.shadowPad + 10)
                         anchors.bottom: parent.bottom
@@ -634,28 +667,87 @@ Variants {
                             }
                         }
 
-                        // Glass rim
-                        Rectangle {
-                            id: rimShape
-                            anchors.fill: parent
-                            radius: bar.radius
+                        // The dock's background and glass rim. With tinted icons they're cut out under every icon
+                        // (iconMask: what the icons cover), so the icons' glass blurs the dock instead of showing it
+                        // sharp through itself (the rim line, the dock's edge); the blurred copy is barBackdrop.
+                        // The bar is drawn into barVisual (hidden) with a margin around it, so the cut-out's mask
+                        // doesn't end exactly at the dock's rim; barCut is what's shown.
+                        Item {
+                            id: barVisual
+                            readonly property real m: 8
+                            x: -m
+                            y: -m
+                            width: bar.width + 2 * m
+                            height: bar.height + 2 * m
+
+                            Item {
+                                anchors.fill: parent
+                                anchors.margins: barVisual.m
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: bar.radius
+                                    color: bar.glassColor
+                                }
+
+                                // Glass rim
+                                Rectangle {
+                                    id: rimShape
+                                    anchors.fill: parent
+                                    radius: bar.radius
+                                    visible: false
+                                    layer.enabled: true
+                                    layer.smooth: true
+                                    layer.textureSize: bar.texSize
+                                }
+
+                                ShaderEffect {
+                                    anchors.fill: parent
+                                    property variant source: rimShape
+                                    property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
+                                    property real rimPx: Theme.rim_width
+                                    property real strength: Theme.rim_opacity
+                                    fragmentShader: Qt.resolvedUrl("../Widgets/shaders/glass_rim.frag.qsb")
+                                    layer.enabled: true
+                                    layer.smooth: true
+                                    layer.mipmap: true
+                                    layer.textureSize: bar.texSize
+                                }
+                            }
+                        }
+
+                        ShaderEffectSource {
+                            id: barSource
+                            sourceItem: barVisual
+                            hideSource: true
                             visible: false
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.textureSize: bar.texSize
+                            textureSize: bar.texSize
                         }
 
                         ShaderEffect {
-                            anchors.fill: parent
-                            property variant source: rimShape
-                            property size texel: Qt.size(1 / Math.max(1, width), 1 / Math.max(1, height))
-                            property real rimPx: Theme.rim_width
-                            property real strength: Theme.rim_opacity
-                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/glass_rim.frag.qsb")
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.mipmap: true
-                            layer.textureSize: bar.texSize
+                            id: barCut
+                            x: barVisual.x
+                            y: barVisual.y
+                            width: barVisual.width
+                            height: barVisual.height
+                            property variant source: barSource
+                            property variant mask: iconMask
+                            property real glassAlphaMax: Theme.tintDesktopIcons ? win.iconStackAlpha : 0     // not tinted: nothing is cut
+                            property size reach: Qt.size(3 / width, 3 / height)
+                            fragmentShader: Qt.resolvedUrl("../Widgets/shaders/cutout.frag.qsb")
+                        }
+
+                        // what the icons cover (the row, around the bar), as the mask
+                        ShaderEffectSource {
+                            id: iconMask
+                            x: -barVisual.m
+                            y: -barVisual.m
+                            width: bar.width + 2 * barVisual.m
+                            height: bar.height + 2 * barVisual.m
+                            visible: false
+                            sourceItem: row
+                            sourceRect: Qt.rect(-win.pad - barVisual.m, -win.pad - barVisual.m, width, height)
+                            textureSize: Qt.size(Math.ceil(width / 64) * 64 * 3, Math.ceil(height / 8) * 8 * 3)
                         }
 
                         // Icons //
@@ -764,7 +856,8 @@ Variants {
                                                 source: cell.isDivider ? "" : AppIcons.resolve(cell.icon)
                                                 sourceSize: Qt.size(win.maxIcon * 2, win.maxIcon * 2)
                                                 appName: cell.icon
-                                                wallpaper: wallImg
+                                                wallpaper: barBackdrop
+                                                translucentGlass: true
 
                                                 // hover: lighter, press: darker (as the desktop icons); the layer is rendered at
                                                 // twice the size so the icon stays sharp when it's scaled
@@ -892,7 +985,8 @@ Variants {
                                                         source: preview.wanted ? AppIcons.resolve(cell.icon) : ""
                                                         sourceSize: Qt.size(width * 2, height * 2)
                                                         appName: cell.icon
-                                                        wallpaper: wallImg
+                                                        wallpaper: barBackdrop
+                                                        translucentGlass: true
                                                     }
                                                 }
                                             }

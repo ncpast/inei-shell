@@ -45,11 +45,11 @@ QtObject {
         Math.min(1, accent.hsvSaturation * colored_icon_saturation),
         accent.hsvValue, accent.a)   // the symbol's colour
     // tinted
-    readonly property real desktop_icon_tint_opacity: 1        // how visible the tinted icon is
-    readonly property real desktop_icon_tile_opacity:  0.9        // dark tile behind the glyph (glass shows through the rest)
+    readonly property real desktop_icon_tint_opacity:  1        // how visible the tinted icon is
+    readonly property real desktop_icon_tile_opacity:  0.2      // dark tile behind the glyph (glass shows through the rest)
     readonly property real desktop_icon_gloss:         0.12     // sheen across the top, 0..~0.3
     readonly property real desktop_icon_glass_opacity: 0.3      // frosting over the blurred glass: 0 = clear, 1 = solid
-    readonly property real desktop_icon_glass_blur:    0.5      // 0..1
+    readonly property real desktop_icon_glass_blur:    1    // 0..1 (1 = blur radius of 64 px)
 
     // Focus mode (Theme/FocusMode.qml): while the focused workspace is in focus mode,
     // everything goes monotone black & white; otherwise the matugen colours (Colors.qml).
