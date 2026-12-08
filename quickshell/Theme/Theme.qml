@@ -35,7 +35,7 @@ QtObject {
     })
 
     // Icon color saturation
-    readonly property real icon_saturation: 0
+    readonly property real icon_saturation: 1.5
     readonly property color icon_color: Qt.hsva(Math.max(0, accent.hsvHue),
         Math.min(1, accent.hsvSaturation * icon_saturation),
         accent.hsvValue, accent.a)
@@ -46,8 +46,8 @@ QtObject {
     readonly property real  dark_icon_gradient: 0.13             // tile lighter at the top than the bottom, 0 = flat
     readonly property real  dark_icon_rim:      0.3              // light bevel along the edge (top left + bottom right), 0 = none
     // tinted
-    readonly property real  desktop_icon_tint_opacity:  1        // how visible the tinted icon is
-    readonly property real  desktop_icon_tile_opacity:  0.2      // dark tile behind the glyph (glass shows through the rest)
+    readonly property real  desktop_icon_tint_opacity:  0.9        // how visible the tinted icon is
+    readonly property real  desktop_icon_tile_opacity:  0.5      // dark tile behind the glyph (glass shows through the rest)
     readonly property real  desktop_icon_gloss:         0.12     // sheen across the top, 0..~0.3
     readonly property real  desktop_icon_glass_opacity: 0.3      // frosting over the blurred glass: 0 = clear, 1 = solid
     readonly property real  desktop_icon_glass_blur:    1        // 0..1 (1 = blur radius of 64 px)
@@ -66,6 +66,10 @@ QtObject {
     readonly property color surface:      monotone ? "#000000" : Colors.surface
     readonly property color text:         monotone ? "#ffffff" : Colors.text
     readonly property color accent:       monotone ? "#ffffff" : Colors.accent
+
+    readonly property color okay:         Qt.color("#51b34a")
+    readonly property color warning:      Qt.color("#f5c542")
+    readonly property color critical:     Qt.color("#ff0000")
 
     property real springStiffness: 6
     property real springDamping: 0.6
@@ -126,7 +130,7 @@ QtObject {
     readonly property int   dock_padding:         10
     readonly property int   dock_margin_bottom:   8
     readonly property int   dock_radius:          22
-    readonly property real  dock_opacity:         0.8
+    readonly property real  dock_opacity:         0.5
     readonly property int   dock_trigger_height:  2     // bottom screen mouse trigger height
     readonly property int   dock_hide_delay:      700   // time until the dock hides itself
     readonly property int   dock_magnify_duration: 150  // how long the magnification takes to grow / shrink
