@@ -2,23 +2,11 @@ pragma Singleton
 import QtQuick
 
 Item {
-    property bool temp_is_active: false
+    // hardware monitor (Popups/HardwareMonitor/HardwareMonitor.qml), toggled by the sensor button in the top bar
+    property bool monitor_open: false
+    property string monitor_tab: "battery"   // "battery", "cpu" or "gpu": the one last looked at
 
-    Timer {
-        id: exitTimer
-        interval: 100
-        onTriggered: temp_is_active = false
+    function toggleMonitor() {
+        monitor_open = !monitor_open
     }
-
-    function tempEntered() {
-        exitTimer.stop()
-        temp_is_active = true
-    }
-
-    function tempExited() {
-        exitTimer.restart()
-    }
-
-    property string temp_displaying: "-"
-    property string power_profile: "-"
 }

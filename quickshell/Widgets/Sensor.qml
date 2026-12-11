@@ -17,6 +17,7 @@ Row {
     property int iconSizeOffset: 0
     property string name: ""
     property string icon: ""
+    property bool highlighted: false    // on the button's filled background: drawn dark
     property var stats: {
     if (name.includes('pu')) {
             const temp = Monitors[name + '_temp']
@@ -25,10 +26,7 @@ Row {
         if (name == 'battery') {
             const pct = UPower.displayDevice.percentage
             // red -> yellow -> green. Green is reached at 90%.
-            const red = Theme.critical, yellow = Theme.warning, green = Theme.okay
-            const mix = (a, b, t) => Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
-            const t = Math.min(pct / 0.9, 1)
-            const col = t < 0.5 ? mix(red, yellow, t / 0.5) : mix(yellow, green, (t - 0.5) / 0.5)
+            const col = Theme.levelColor(1 - Math.min(pct / 0.9, 1))
             const bat_ico = () => {
                 const icons = [
                     ['󰁺', '󰢜'],  // 0-10%
@@ -54,6 +52,8 @@ Row {
     property real   val:     stats.val
     property string display: parent.height >= 28 ? stats.display : ""
     property color  col:      stats.col
+    property color  ink:      highlighted ? Theme.background : col
+    Behavior on ink { ColorAnimation { duration: Theme.colorChangeAnimDuration / 2 } }
 
     Item {
         height: parent.height
@@ -63,7 +63,7 @@ Row {
             text: display
             anchors.centerIn: parent
             font.weight: Font.Black
-            color: col
+            color: ink
             font.pixelSize: name.includes('pu') ? parent.height - 21 : parent.height - 18
         }
 
@@ -73,35 +73,13 @@ Row {
             property real animatedProgress: 0
             property int  size:     parent.height
             property int  thickness: 3
-            property color trackColor: Qt.darker(col, 2.75)//Qt.lighter(Theme.background1, Theme.bg_lighter)
-            property color progressColor: col
+            property color trackColor: highlighted ? Qt.rgba(ink.r, ink.g, ink.b, 0.25) : Qt.darker(col, 2.75)
+            property color progressColor: ink
 
             width: size
             height: size
             anchors.centerIn: parent
             
-            MouseArea {
-                id: hoverArea
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.NoButton
-                propagateComposedEvents: false
-                onEntered: {
-                    PopupStates.tempEntered()
-                    switch  (name) {
-                        case "gpu":
-                        case "cpu":
-                            PopupStates.temp_displaying = "thermals"
-                            break;
-                        case "battery":
-                            StatusUtils.getPowerProfile()
-                            PopupStates.temp_displaying = "battery"
-                            break;
-                    }
-                }
-                onExited: PopupStates.tempExited()
-            }
-
             Behavior on animatedProgress {
                 NumberAnimation {
                     duration: 600
@@ -165,7 +143,7 @@ Row {
         horizontalAlignment: Text.AlignHLeft
         verticalAlignment: Text.AlignVCenter
         font.weight: Font.Black
-        color: col
+        color: ink
         font.pixelSize: parent.height - 10 - iconSizeOffset
     }
 }

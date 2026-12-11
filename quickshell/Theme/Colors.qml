@@ -2,14 +2,14 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property color background:  '#11140f'   // hardest bg, bar base
-    readonly property color background1: '#1d211b'   // default bg
-    readonly property color background2: '#32362f'   // raised surface
+    readonly property color background:  '#111318'   // hardest bg, bar base
+    readonly property color background1: '#1e2025'   // default bg
+    readonly property color background2: '#33353a'   // raised surface
 
-    readonly property color border_light: '#43483f'  // subtle dividers
-    readonly property color border:       '#8d9387'  // dividers
+    readonly property color border_light: '#44474e'  // subtle dividers
+    readonly property color border:       '#8e9099'  // dividers
 
-    readonly property color surface:      '#11140f'  // panels / popovers
-    readonly property color text:         '#d7e8cd'  // primary text
-    readonly property color accent:       '#a5d395'  // accent
+    readonly property color surface:      '#111318'  // panels / popovers
+    readonly property color text:         '#dae2f9'  // primary text
+    readonly property color accent:       '#acc7ff'  // accent
 }

@@ -9,6 +9,7 @@ import "../Theme"
 import "../Widgets"
 import "../Utils"
 import "../Widgets/MenuBar"
+import "../Popups/HardwareMonitor"
 
 PanelWindow {
     id: topBar
@@ -23,17 +24,38 @@ PanelWindow {
 
     implicitHeight: 33
 
+    // The hardware monitor only exists while it's open, plus long enough to slide away
+    property bool monitorLoaded: false
+    LazyLoader {
+        active: topBar.monitorLoaded
+        HardwareMonitor { bar: topBar }
+    }
+    Timer {
+        id: monitorUnload
+        interval: Theme.monitor_slide_out_duration + 30
+        onTriggered: topBar.monitorLoaded = false
+    }
+    Connections {
+        target: PopupStates
+        function onMonitor_openChanged() {
+            if (PopupStates.monitor_open) {
+                monitorUnload.stop()
+                topBar.monitorLoaded = true
+            } else monitorUnload.restart()
+        }
+    }
+
     ActiveWindow {
         anchors.centerIn: parent
         //anchors.verticalCenterOffset: -Theme.active_window_name_offset - 3
     }
 
     Row {
-        x: ( Theme.leftBarHidden ? 0 : Theme.left_panel_width) + Theme.concave_radius
+        x: ( Theme.leftBarHidden ? 0 : Theme.left_panel_width) + Theme.concave_radius - 5
         id: sensors
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height - 10
-        spacing: 7
+        spacing: 5      // as between the system buttons
 
         Behavior on x {
             SpringAnimation {
@@ -44,20 +66,9 @@ PanelWindow {
             }
         }
 
-        Sensor {
-            name : "battery"
-            icon: ""
-        }
-
-        Sensor {
-            name : "cpu"
-            //icon: ""
-            iconSizeOffset: 5
-        }
-
-        Sensor {
-            name : "gpu"
-            //icon: "󰾲"
+        SensorButton {
+            anchors.verticalCenter: parent.verticalCenter
+            ringSize: sensors.height
         }
 
         SystemButtons {}

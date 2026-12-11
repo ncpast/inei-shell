@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Quickshell
 
 QtObject {
     readonly property string sound_theme: "ocean" // change this to whatever sound theme you have installed 
@@ -35,7 +36,7 @@ QtObject {
     })
 
     // Icon color saturation
-    readonly property real icon_saturation: 1.5
+    readonly property real icon_saturation: 1
     readonly property color icon_color: Qt.hsva(Math.max(0, accent.hsvHue),
         Math.min(1, accent.hsvSaturation * icon_saturation),
         accent.hsvValue, accent.a)
@@ -70,6 +71,75 @@ QtObject {
     readonly property color okay:         Qt.color("#51b34a")
     readonly property color warning:      Qt.color("#f5c542")
     readonly property color critical:     Qt.color("#ff0000")
+
+    // System readings (Utils/Monitors.qml) //
+    readonly property int    monitor_poll_interval: 1000   // ms between temperature / load readings
+    readonly property int    cpu_history_seconds: 60       // how far back the CPU temperature chart reaches
+    readonly property int    cpu_history_samples: Math.max(1, Math.round(cpu_history_seconds * 1000 / monitor_poll_interval))
+    // written by the battery daemon (daemons/battery.cpp), which has the same path as its default
+    readonly property string battery_log_path: Quickshell.env("HOME") + "/.config/inei/shared/battery_log.jsonl"
+
+    // Temperatures //
+    readonly property int   cpu_temp_min: 30 // °C
+    readonly property int   cpu_temp_max: 95
+    readonly property int   gpu_temp_min: 30
+    readonly property int   gpu_temp_max: 90
+    // colour: text up to temp_alert_from, then blends into the mid colour, then into critical
+    readonly property int   temp_alert_from: 70            // °C
+    readonly property int   temp_alert_full: 95            // °C, fully critical
+    readonly property color temp_alert_mid_color: "#ff9f0a"
+
+    // Hardware monitor (Popups/HardwareMonitor/HardwareMonitor.qml), opened by clicking the battery / CPU / GPU rings //
+    // Size of the monitor: each step makes every font exactly 1 px bigger (smaller below 0), with
+    // boxes and spacing in proportion. At 0 the headings are 13 px, like the system buttons.
+    readonly property int   monitor_scale_step: 1
+    readonly property real  monitor_scale: (13 + monitor_scale_step) / 12   // for everything but fonts
+    function monitorPx(n) { return Math.round(n * monitor_scale) }
+    function monitorFont(size) { return size + monitor_scale_step }          // size: px at step 0
+    readonly property int   monitor_pane_padding: monitorPx(8)   // pane card edge to its content
+    readonly property int   monitor_gap: 4                // to the top bar and to the left edge
+    readonly property int   monitor_slide_in_duration: 200  // ms, sliding down from under the top bar
+    readonly property int   monitor_slide_out_duration: 300 // ms, sliding back up
+    readonly property int   monitor_page_duration: 300     // ms, sliding between pages (and the height change)
+    readonly property color charging_color: "#ff9f0a"      // battery chart: time spent plugged in
+    readonly property real  core_dot_floor: 0.18           // brightness of a thread's square at 0% load (1 = 100% load)
+    readonly property int   thread_dot_size: monitorPx(14) // a thread's square
+    readonly property int   thread_dots_per_row: 12        // at most; rows are filled evenly
+    readonly property int   meter_segments: 24             // segments in the load bars
+    readonly property int   meter_dark_segments: 6         // the first few of them are darker, ramping up to full
+    readonly property real  meter_dark_floor: 0.4          // brightness of the very first segment
+    readonly property real  alert_from: 0.6                // loads stay plain text-coloured below this share
+    readonly property real  monitor_opacity: 0.8           // background, same as the top bar's dropdowns
+    readonly property real  monitor_rim_opacity: 0.1       // glass rim around the pane cards and tab switcher, 0..1
+    readonly property int   monitor_radius: 15  // same as the top bar's dropdowns
+    readonly property int   monitor_margin: 4              // window edge to its pane cards (and between them); their radius = monitor_radius - this
+    readonly property int   monitor_screen_inset: 2        // readout screens to their pane card's edge; their radius = card radius - this
+
+    function mixColor(a, b, k) {
+        return Qt.rgba(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k, 1)
+    }
+
+    // a temperature in °C: text -> temp_alert_mid_color -> critical across the alert range
+    function tempColor(temp) {
+        const t = Math.max(0, Math.min(1, (temp - temp_alert_from) / Math.max(1, temp_alert_full - temp_alert_from)))
+        return t < 0.5 ? mixColor(text, temp_alert_mid_color, t / 0.5)
+                       : mixColor(temp_alert_mid_color, critical, (t - 0.5) / 0.5)
+    }
+
+    // a load, 0..1: text colour below alert_from, then -> warning -> critical at 1
+    function alertColor(t) {
+        t = Math.max(0, Math.min(1, t))
+        if (t < alert_from) return text
+        const mid = alert_from + (1 - alert_from) / 2
+        return t < mid ? mixColor(text, warning, (t - alert_from) / (mid - alert_from))
+                       : mixColor(warning, critical, (t - mid) / (1 - mid))
+    }
+
+    // okay -> warning -> critical as t goes 0 -> 1
+    function levelColor(t) {
+        t = Math.max(0, Math.min(1, t))
+        return t < 0.5 ? mixColor(okay, warning, t / 0.5) : mixColor(warning, critical, (t - 0.5) / 0.5)
+    }
 
     property real springStiffness: 6
     property real springDamping: 0.6

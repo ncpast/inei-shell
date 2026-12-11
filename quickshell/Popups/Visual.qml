@@ -52,7 +52,7 @@ PanelWindow {
             height: root.height - Theme.top_panel_height - (Theme.leftBarHidden ? 0 : Theme.spacer_panel_size)
 
             // square inner corners in focus mode, to match the square, gapless windows
-            property real radius: Theme.monotone ? 0 : 20
+            property real radius: Theme.monotone ? 0 : Theme.monitor_radius + Theme.monitor_gap
             // with the side bars hidden the bottom corners sit on the screen edge,
             // where the black screen Corners do the rounding
             property real bottomRadius: Theme.leftBarHidden ? 0 : radius
@@ -91,7 +91,4 @@ PanelWindow {
         }
     }
 
-    // TemperaturePopup {
-    //     id: temperaturePopup
-    // }
 }

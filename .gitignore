@@ -1,0 +1,3 @@
+# battery history written by daemons/battery.cpp
+shared/*.jsonl
+todo.txt

@@ -1,6 +1,6 @@
 return {
-	accent 		= "rgba(c4e2b9ee)",
-	accent2 	= "rgba(a5d395ee)",
-	text		= "rgb(d7e8cd)",
-	background 	= "rgb(1d211b)"
+	accent 		= "rgba(dfe9ffee)",
+	accent2 	= "rgba(acc7ffee)",
+	text		= "rgb(dae2f9)",
+	background 	= "rgb(1e2025)"
 }

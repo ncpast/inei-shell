@@ -42,6 +42,7 @@ hl.on("hyprland.start", function()
 
     hl.exec_cmd([[sh -c 'if [ "$LOCK_ON_LOGIN" = 1 ]; then for i in $(seq 100); do [ "$(qs ipc call lock isLocked 2>/dev/null)" = true ] && break; sleep 0.05; done; fi; exec /usr/bin/awww-daemon']]) -- wallpaper daemon
     hl.exec_cmd("hyprpm reload")                 -- reload/apply plugin manager state
+    hl.exec_cmd("/bin/inei/battery")             -- battery logger (scripts/install.sh)
     -- shell / bar: use the current GTK icon theme for all Quickshell icons
     hl.exec_cmd([[sh -c '[ "$LOCK_ON_LOGIN" = 1 ] && export QS_LOCK_AT_START=1; QS_ICON_THEME=$(gsettings get org.gnome.desktop.interface icon-theme | tr -d "\047") exec quickshell']])
     hl.exec_cmd([[udiskie --notify --automount --tray --file-manager nautilus --terminal "kitty --directory"]])

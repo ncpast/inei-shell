@@ -1,7 +1,11 @@
 // Build: g++ -O2 -std=c++20 battery.cpp -o battery $(pkg-config --cflags --libs libsystemd)
 // Run:   battery [slot_secs] [log_file]
+//        defaults: 600, ~/.config/inei/shared/battery_log.jsonl
 
 #include <systemd/sd-bus.h>
+
+#include <fcntl.h>
+#include <sys/file.h>
 
 #include <cerrno>
 #include <cmath>
@@ -104,12 +108,21 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    const fs::path log = argc > 2 ? fs::path(argv[2]) 
-    : fs::read_symlink("/proc/self/exe").parent_path().parent_path() / "shared" / "battery_log.jsonl";
+    // not relative to the binary: installed, it sits in /bin/inei/
+    const char *home = getenv("HOME");
+    const fs::path log = argc > 2 ? fs::path(argv[2])
+        : fs::path(home ? home : "") / ".config/inei/shared/battery_log.jsonl";
 
     error_code ec;
     if (log.has_parent_path())
         fs::create_directories(log.parent_path(), ec);
+
+    // One logger per log file: the lock is held until this process exits
+    const int lock = open(log.c_str(), O_RDONLY | O_CREAT | O_CLOEXEC, 0644);
+    if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) {
+        cerr << "battery: already running for " << log << endl;
+        return 1;
+    }
 
     while (true) {
         const long long slot = waitForSlot(slotSecs);
