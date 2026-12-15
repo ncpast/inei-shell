@@ -968,6 +968,9 @@ Variants {
                                                         sourceSize: Qt.size(width * 2, height * 2)
                                                         appName: cell.icon
                                                         joinedGlass: true
+                                                        // opaque under the translucent tinted tile: the thumbnail and the dock's glass
+                                                        // would show through it, the badge hangs over the thumbnail's corner
+                                                        backing: Theme.background
                                                     }
                                                 }
                                             }

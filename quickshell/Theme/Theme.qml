@@ -13,13 +13,15 @@ QtObject {
 
     // App Icon Styles //
     // If several are on: tinted > coloured > dark mode.
-    property bool tintDesktopIcons: true       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
-    property bool coloredIcons:     true       // dark tile (white if darkModeIcons is off), logo in the accent colour
+    property bool tintDesktopIcons: false       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
+    property bool coloredIcons:     false       // dark tile (white if darkModeIcons is off), logo in the accent colour
     property bool darkModeIcons:    true        // white parts (logos, tiles) turn desktop_icon_dark_color
+    property bool darkIconsOwnColor: darkModeIcons        // darkModeIcons: dark tile + the symbol in the icon's own main colour (Steam blue, Brave orange) instead
 
     // Per app. Key: any name resolving to the app's icon (icon name, desktop entry id, window class).
     //   darkMode: false    dark mode leaves this app as it is
     //   keepWhite: true    keep white enclosed by the logo (Brave's face) when darkening
+    //   ownColor: false    dark mode: no own-colour symbol for this app, just the white parts darkened (darkIconsOwnColor)
     //   coloredIcon: bool  coloured mode for this app or not, overriding coloredIcons
     //   glyphScale: < 1    tinted / coloured mode: shrink a symbol that runs off its tile
     //   detail: true       tinted / coloured mode: keep the symbol's parts distinguishable (a calculator's screen and
@@ -31,7 +33,7 @@ QtObject {
         "brave":            { keepWhite: true },
         "codium":           { darkMode: false },
         "nautilus":         { keepWhite: true },
-        "calc":             { darkMode: false, detail: true },
+        "calc":             { detail: true },
         "counter-strike-2": { glyphScale: 0.9 }
     })
 

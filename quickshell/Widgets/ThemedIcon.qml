@@ -7,7 +7,9 @@ import "../Utils"
 
 // An app icon drawn the way the theme says, shared by the desktop and the top bar:
 //   normal                      as is
-//   Theme.darkModeIcons         white parts darkened (shaders/dark_icon.frag)
+//   Theme.darkModeIcons         white parts darkened (shaders/dark_icon.frag); with Theme.darkIconsOwnColor
+//                               instead a dark tile with the symbol in the icon's own main colour (Steam:
+//                               blue, Brave: orange), drawn by shaders/colored_icon.frag
 //   Theme.coloredIcons          dark tile (white in light mode) with the logo in the accent colour
 //                               (shaders/colored_icon.frag)
 //   Theme.tintDesktopIcons      iOS-style tinted: dark translucent accent tile, bright accent
@@ -33,6 +35,9 @@ Item {
     // supersampling for the themed (shader) layers: they render at this many times the icon's size
     // and are scaled down smoothly, which anti-aliases the edges the shaders produce
     property real supersample: 4
+    // Not transparent: the tinted icon gets a solid fill of this colour in the icon's shape under it. The tinted
+    // tile is translucent, so an icon over something busy (a badge on a window's thumbnail) would show it through.
+    property color backing: "transparent"
 
     // Is `key` (a name from the settings) this app? Same resolved icon, or the app's name contains
     // the key (ignoring case and punctuation): the same app can resolve to differently named icons,
@@ -56,7 +61,10 @@ Item {
     readonly property bool tinted: Theme.tintDesktopIcons
     // the app's own coloredIcon setting (true or false) overrides the global Theme.coloredIcons
     readonly property bool colored: !tinted && (appOptions.coloredIcon ?? Theme.coloredIcons)
-    readonly property bool dark: Theme.darkModeIcons && !tinted && !colored && (appOptions.darkMode ?? true)
+    readonly property bool darkMode: Theme.darkModeIcons && !tinted && !colored && (appOptions.darkMode ?? true)
+    // dark mode with the symbol in the icon's own colour (not in focus mode: that one is black & white)
+    readonly property bool ownColor: darkMode && Theme.darkIconsOwnColor && !Theme.monotone && (appOptions.ownColor ?? true)
+    readonly property bool dark: darkMode && !ownColor
     readonly property bool glassy: tinted && (wallpaper !== null || joinedGlass)
     readonly property alias status: img.status
 
@@ -169,12 +177,46 @@ Item {
         smooth: true
         asynchronous: true
         source: root.source
-        visible: !root.tinted && !root.dark && !root.colored
+        visible: !root.tinted && !root.darkMode && !root.colored
+    }
+
+    // solid fill in the icon's shape under the tinted layers (see `backing`)
+    Loader {
+        anchors.fill: parent
+        active: root.tinted && root.backing.a > 0
+        z: -1
+        sourceComponent: Item {
+            Item {
+                id: backingShape
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
+                layer.textureSize: Qt.size(width * root.supersample, height * root.supersample)
+                Image {
+                    anchors.fill: parent
+                    source: root.source
+                    sourceSize: root.sourceSize
+                    asynchronous: true
+                }
+            }
+            Rectangle {
+                id: backingFill
+                anchors.fill: parent
+                color: root.backing
+                visible: false
+            }
+            OpacityMask {
+                anchors.fill: parent
+                source: backingFill
+                maskSource: backingShape
+            }
+        }
     }
 
     Loader {
         anchors.fill: parent
-        active: root.colored
+        active: root.colored || root.ownColor
         sourceComponent: ShaderEffect {
             visible: img.status === Image.Ready
             property variant source: img
@@ -186,6 +228,7 @@ Item {
             property real glyphScale: root.appOptions.glyphScale ?? 1
             property real glyphDetail: root.appOptions.detail ? 1 : 0
             property real detailRef: root.appOptions.detailRef ?? 0.3
+            property real ownColor: root.ownColor ? 1 : 0
             fragmentShader: Qt.resolvedUrl("shaders/colored_icon.frag.qsb")
             layer.enabled: true
             layer.smooth: true
