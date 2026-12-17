@@ -47,4 +47,12 @@ output_path = '~/.cache/matugen/vscode-colors.json'
 [templates.telegram]
 input_path  = './templates/telegram-colors.tdesktop-theme'
 output_path = '~/.cache/matugen/telegram/colors-raw.txt'
-post_hook   = 'python3 "$HOME/.config/matugen/scripts/telegram_theme.py"'   # packs matugen.tdesktop-theme (colors + solid chat background)
+post_hook   = 'python3 "$HOME/.config/matugen/scripts/telegram_theme.py"'  
+
+[templates.zen-userchrome]
+input_path = './templates/zen-userchrome.css'
+output_path = '~/.matugen/zen-profiles/default/chrome/zen-userChrome.css'
+
+[templates.zen-usercontent]
+input_path = './templates/zen-usercontent.css'
+output_path = '~/.matugen/zen-profiles/default/chrome/zen-userContent.css'
