@@ -26,6 +26,7 @@
 // Own colours (ownColor = 1, neutral dark mode): same dark tile, but the symbol is painted with two colours taken
 // from the icon itself (top and bottom, one fade between them; palTop / palBot below), instead of `tint`.
 // Telegram's white plane stays white; Steam's and Discord's (white on a coloured tile) take the tile's colours.
+// The symbol's shape is found exactly as in coloured mode; only its colours differ.
 //
 // Compile after editing:
 //   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o colored_icon.frag.qsb colored_icon.frag
@@ -75,49 +76,6 @@ float symbolAmount(vec3 col, vec3 tc[10], bool tok[10]) {
         if (tok[i]) d = min(d, distance(col, tc[i]));
     if (d > 1e8) return 1.0;
     return smoothstep(0.14, 0.32, d);
-}
-
-// How much the icon at uv looks like its soft drop shadow / glow, 0..1 (only asked on a light neutral tile). Measured
-// on the icons: a shadow is the tile's colour darkened (GIMP's under wilber: 0.72..0.95 of the tile's lightness, same
-// tint), often as a steep, even ramp (~0.07 per 0.02 of the icon). A calculator's grey body is 0.35..0.6 of its tile,
-// so it, and the small shadows of its keys on it, stay; Brave's lion has a steep gradient too, but it's orange on white.
-float softness(vec2 uv, vec3 tileCol) {
-    vec3 p = unpremul(texture(source, uv)).rgb;
-    float lp = dot(p, vec3(0.299, 0.587, 0.114));
-    float best = 0.0;
-    for (int k = 0; k < 4; k++) {
-        vec2 dir = vec2(cos(float(k) * 0.7853982), sin(float(k) * 0.7853982)) * 0.035;
-        vec4 a = texture(source, uv - dir), c = texture(source, uv + dir);
-        if (a.a < 0.5 || c.a < 0.5) continue;
-        float f = dot(unpremul(c).rgb, vec3(0.299, 0.587, 0.114)) - lp;
-        float r = lp - dot(unpremul(a).rgb, vec3(0.299, 0.587, 0.114));
-        float lo = min(abs(f), abs(r)), hi = max(abs(f), abs(r));
-        float ramp = step(0.0, f * r) * smoothstep(0.03, 0.06, lo) * (1.0 - smoothstep(2.5, 4.0, hi / max(lo, 1e-4)))
-                   * (1.0 - smoothstep(0.25, 0.35, hi));
-        best = max(best, ramp);
-    }
-    // k: how much darker than the tile this pixel is
-    float k = lp / max(dot(tileCol, vec3(0.299, 0.587, 0.114)), 0.001);
-    float ramp = best * (1.0 - smoothstep(0.55, 0.75, distance(p, tileCol))) * smoothstep(0.58, 0.66, k);
-    // light, and exactly the tile's colour darkened (same tint): shadow, ramp or not (some themes' shadows are
-    // low-resolution, in flat blocky steps)
-    float light = smoothstep(0.69, 0.77, k) * (1.0 - smoothstep(0.04, 0.08, distance(p, tileCol * k)));
-    return max(ramp, light);
-}
-
-// How much of the symbol the icon is at uv (x: 0 = tile or its shadow, 1 = symbol), from this one point, and how much
-// of a shadow was taken out there (y).
-vec2 maskAt(vec2 uv, vec3 tc[10], bool tok[10], bool shadowRule) {
-    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec2(0.0);
-    vec4 g = unpremul(texture(source, uv));
-    float d = 1e9;
-    vec3 nt = vec3(0.0);
-    for (int i = 0; i < 10; i++)
-        if (tok[i] && distance(g.rgb, tc[i]) < d) { d = distance(g.rgb, tc[i]); nt = tc[i]; }
-    if (d > 1e8) return vec2(0.0);
-    float a = smoothstep(0.14, 0.32, d) * smoothstep(0.85, 1.0, g.a);
-    float sh = shadowRule && a > 0.0 ? softness(uv, nt) : 0.0;
-    return vec2(a * (1.0 - sh), sh * a);
 }
 
 void main() {
@@ -173,11 +131,10 @@ void main() {
     tileChroma = nTile > 0.0 ? tileChroma / nTile : 0.0;
     vec3 tcols[N];
     for (int i = 0; i < N; i++) tcols[i] = s[i].rgb;
-    bool shadowRule = ownColor > 0.5 && tileLum > 0.6 && tileChroma < 0.12;
     tTop = nTop > 0.0 ? tTop / nTop : tBot / max(nBot, 1.0);
     tBot = nBot > 0.0 ? tBot / nBot : tTop;
     // ownColor: the symbol's two colours (top, bottom), read from the icon's own pixels on a 16 x 16 grid: the opaque
-    // points that aren't tile (or the tile's soft shadow) vote, closer to the top / the bottom counting more for that
+    // points that aren't tile vote, closer to the top / the bottom counting more for that
     // colour. The symbol is then one flat shape with a single fade between the two colours:
     //   - a symbol with one dominant hue: that hue's colour (weighted by chroma; Chrome's red, green, yellow and blue
     //     would average to mud, so only the strongest hue and its neighbours count)
@@ -282,23 +239,6 @@ void main() {
         // only where the scaled icon is opaque: its soft outer edge would otherwise show as a
         // faint outline when shrunk
         glyph = dmin < 1e8 ? smoothstep(0.14, 0.32, dmin) * smoothstep(0.85, 1.0, g.a) : 0.0;
-        // On a light neutral tile the icon's drop shadow is taken out (softness above). Each point decides on its own,
-        // and on a blocky low-resolution shadow neighbouring points disagree, which would make a ragged edge: so the
-        // mask is averaged over a 5 x 5 neighbourhood (0.032 across, wider than the shadow's blocky steps) and thresholded
-        // again, which gives one clean, anti-aliased edge. Only where a shadow was found nearby: elsewhere the plain mask
-        // keeps fine details (Brave's face) sharp.
-        if (shadowRule && dmin < 1e8) {
-            float acc = 0.0, shadowNear = 0.0;
-            for (int t = 0; t < 25; t++) {
-                vec2 m = maskAt(guv + vec2(float(t % 5) - 2.0, float(t / 5) - 2.0) * 0.008, tcols, ok, true);
-                acc += m.x;
-                shadowNear = max(shadowNear, m.y);
-            }
-            // (it only takes the shadow away, never adds: thin features, e.g. the sheet under a folder's tab, keep the
-            // plain mask's crisp edge)
-            glyph = mix(glyph, min(glyph, smoothstep(0.4, 0.6, acc / 25.0)), smoothstep(0.05, 0.3, shadowNear));
-        }
-
         // a thin band along the icon's outer edge is always tile (see the top)
         float edgeBand = 1.0 - smoothstep(0.3, 0.9, minAlpha(qt_TexCoord0, 0.03));
         glyph *= 1.0 - edgeBand;
