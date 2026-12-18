@@ -8,8 +8,8 @@ hl.config({
         border_size = 1,
 
         col = {
-            active_border   = { colors = { colors.accent, colors.accent2 }, angle = 45 },
-            inactive_border = "rgba(595959ee)",
+            active_border   = "rgba(ffffff33)", -- { colors = { colors.accent, colors.accent2 }, angle = 45 },
+            inactive_border = "rgba(ffffff14)", -- ~8% white, almost gone
         },
 
         resize_on_border = true, -- click-and-drag resize on borders/gaps
@@ -19,16 +19,20 @@ hl.config({
     },
 
     decoration = {
+        dim_inactive = true,
+        dim_strength = 0.06,
+
         rounding       = 15,
         rounding_power = 3,
 
         active_opacity = 1.0,
 
         shadow = {
-            enabled      = true,
-            range        = 4,
-            render_power = 3,
-            color        = 0xee1a1a1a, -- ARGB
+            enabled        = true,
+            range          = 30,
+            render_power   = 3,
+            color          = "rgba(00000066)",
+            color_inactive = "rgba(00000033)",
         },
 
         blur = {
