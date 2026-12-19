@@ -552,7 +552,7 @@ Variants {
                         height: win.barH
                         radius: Theme.dock_radius
                         color: "transparent"    // the background is the union's (unionFrame), which includes the icons' shapes
-                        readonly property color glassColor: Qt.rgba(Theme.background1.r, Theme.background1.g, Theme.background1.b, Theme.dock_opacity)
+                        readonly property color glassColor: Qt.rgba(Theme.background2.r, Theme.background2.g, Theme.background2.b, Theme.dock_opacity)
 
                         readonly property real hiddenMargin: -(height + win.shadowPad + 10)
                         anchors.bottom: parent.bottom

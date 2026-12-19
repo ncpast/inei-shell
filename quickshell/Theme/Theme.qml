@@ -13,9 +13,9 @@ QtObject {
 
     // App Icon Styles //
     // If several are on: tinted > coloured > dark mode.
-    property bool tintDesktopIcons: false       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
+    property bool tintDesktopIcons: true       // iOS "liquid glass": accent tile + glyph, frosted wallpaper behind
     property bool coloredIcons:     false       // dark tile (white if darkModeIcons is off), logo in the accent colour
-    property bool darkModeIcons:    true        // white parts (logos, tiles) turn desktop_icon_dark_color
+    property bool darkModeIcons:    false        // white parts (logos, tiles) turn desktop_icon_dark_color
     property bool darkIconsOwnColor: darkModeIcons        // darkModeIcons: dark tile + the symbol in the icon's own main colour (Steam blue, Brave orange) instead
 
     // Per app. Key: any name resolving to the app's icon (icon name, desktop entry id, window class).
@@ -80,6 +80,9 @@ QtObject {
     readonly property int    cpu_history_samples: Math.max(1, Math.round(cpu_history_seconds * 1000 / monitor_poll_interval))
     // written by the battery daemon (daemons/battery.cpp), which has the same path as its default
     readonly property string battery_log_path: Quickshell.env("HOME") + "/.config/inei/shared/battery_log.jsonl"
+    readonly property int    battery_history_hours: 12     // how far back the battery chart reaches
+    readonly property int    battery_log_minutes: 5        // the daemon's interval (its default slot, 300 s)
+    readonly property int    battery_bar_minutes: 15       // each chart bar: the last of its readings (3 at 5 min)
 
     // Temperatures //
     readonly property int   cpu_temp_min: 30 // °C
@@ -98,11 +101,18 @@ QtObject {
     readonly property real  monitor_scale: (13 + monitor_scale_step) / 12   // for everything but fonts
     function monitorPx(n) { return Math.round(n * monitor_scale) }
     function monitorFont(size) { return size + monitor_scale_step }          // size: px at step 0
+
     readonly property int   monitor_pane_padding: monitorPx(8)   // pane card edge to its content
     readonly property int   monitor_gap: 4                // to the top bar and to the left edge
     readonly property int   monitor_slide_in_duration: 200  // ms, sliding down from under the top bar
     readonly property int   monitor_slide_out_duration: 300 // ms, sliding back up
-    readonly property int   monitor_page_duration: 300     // ms, sliding between pages (and the height change)
+    readonly property int   monitor_page_duration: 300     // ms, the tab bar's selection sliding to the tab picked
+    readonly property int   monitor_switch_duration: 330   // ms, a whole switch (also the height following a row that comes or goes)
+    readonly property int   monitor_switch_easing: Easing.OutQuart // its pace; the fades and the height all follow it. An Out curve starts at speed, so a switch interrupting another doesn't stall (no Back / Elastic / Bounce: they overshoot)
+    readonly property real  monitor_switch_out_end: 0.85   // 0..1 of the switch's progress: the page left is gone by here
+    readonly property real  monitor_switch_in_start: 0.92  // 0..1 of the switch's progress: the page picked starts to appear here
+    readonly property int   monitor_switch_blur: 12         // px, frost blur of a page while it fades (0 = none)
+    readonly property real  monitor_switch_blur_lead: 0.6  // 0..1: a page is fully frosted once it has faded this far, so the blur runs ahead of the fade (1 = builds over the whole fade)
     readonly property color charging_color: "#ff9f0a"      // battery chart: time spent plugged in
     readonly property real  core_dot_floor: 0.18           // brightness of a thread's square at 0% load (1 = 100% load)
     readonly property int   thread_dot_size: monitorPx(14) // a thread's square
@@ -202,7 +212,7 @@ QtObject {
     readonly property int   dock_padding:         10
     readonly property int   dock_margin_bottom:   8
     readonly property int   dock_radius:          22
-    readonly property real  dock_opacity:         0.5
+    readonly property real  dock_opacity:         0.4
     readonly property int   dock_trigger_height:  2     // bottom screen mouse trigger height
     readonly property int   dock_hide_delay:      700   // time until the dock hides itself
     readonly property int   dock_magnify_duration: 150  // how long the magnification takes to grow / shrink
@@ -215,11 +225,12 @@ QtObject {
     readonly property bool  dock_minimized_preview: true
 
     readonly property var dock_pinned: [
+        { name: "Code",         icon: "codium",   command: ["codium"],    match: [] },
         { name: "Files",        icon: "files",    command: ["nautilus"],  match: ["nautilus"] },
         { name: "Calculator",   icon: "calc",     command: ["qs", "ipc", "call", "calculator", "open"], match: [] },
+        { name: "Zen",          icon: "zen",      command: ["zen-browser"],     match: ["zen-browser"] },
         { name: "Brave",        icon: "brave",    command: ["brave"],     match: ["brave-browser"] },
         { name: "Terminal",     icon: "terminal", command: ["kitty"],     match: ["kitty"] },
-        { name: "Code",         icon: "codium",   command: ["codium"],    match: [] },
         { name: "GIMP",         icon: "gimp",     command: ["gimp"],    match: [] },
         { name: "Discord",      icon: "discord",  command: ["discord"],   match: [] },
         { name: "Telegram",     icon: "telegram", command: ["flatpak", "run", "org.telegram.desktop"], match: [] },

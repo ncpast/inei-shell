@@ -30,8 +30,9 @@ Item {
     property var  cpu_temp_history: []
 
     // Battery history for the hardware monitor's charge chart, read from the battery daemon's log
-    // (Theme.battery_log_path, one {"t": unix secs on a 10-minute grid, "p": %, "c": plugged in}
-    // per line). Reloaded whenever the daemon appends. Keeps the last 24 hours.
+    // (Theme.battery_log_path, one {"t": unix secs on a Theme.battery_log_minutes grid, "p": %, "c":
+    // plugged in} per line). Reloaded whenever the daemon appends. Keeps the last
+    // Theme.battery_history_hours.
     property var  battery_history: []          // [{ t: ms, p: 0..100, c: plugged in }], oldest first
     property var  battery_last_charge: null    // { t: ms, p: 0..100 }: the last time it was unplugged, at p%
 
@@ -42,7 +43,7 @@ Item {
         printErrors: false
         onFileChanged: reload()
         onLoaded: {
-            const since = Date.now() - 24 * 3600 * 1000
+            const since = Date.now() - Theme.battery_history_hours * 3600 * 1000
             const h = []
             for (const line of text().split("\n")) {
                 if (!line.trim()) continue

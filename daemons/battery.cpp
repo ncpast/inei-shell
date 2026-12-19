@@ -1,6 +1,8 @@
 // Build: g++ -O2 -std=c++20 battery.cpp -o battery $(pkg-config --cflags --libs libsystemd)
-// Run:   battery [slot_secs] [log_file]
-//        defaults: 600, ~/.config/inei/shared/battery_log.jsonl
+// Run:   battery [slot_secs] [log_file] [keep_hours]
+//        defaults: 300 (every 5 minutes, on the clock), ~/.config/inei/shared/battery_log.jsonl, 72
+//        The shell's battery chart takes its bars to be this wide (Theme.battery_log_minutes).
+//        Readings older than keep_hours are dropped from the log, so it stays small.
 
 #include <systemd/sd-bus.h>
 
@@ -17,6 +19,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <vector>
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -78,15 +81,65 @@ optional<long long> lastSlot(const fs::path &log) {
     return strtoll(buf.c_str() + pos + key.size(), nullptr, 10);
 }
 
-void append(const fs::path &log, long long slot, const Reading &reading) {
+// t of a log line, if it has one
+optional<long long> lineSlot(const string &line) {
+    const string key = "{\"t\":";
+    if (line.compare(0, key.size(), key) != 0) return nullopt;
+
+    char *end = nullptr;
+    const long long t = strtoll(line.c_str() + key.size(), &end, 10);
+    if (end == line.c_str() + key.size()) return nullopt;
+    return t;
+}
+
+string format(long long slot, const Reading &reading) {
+    return "{\"t\":" + to_string(slot) + ",\"p\":" + to_string(reading.percent)
+        + ",\"c\":" + (reading.onAC ? "true" : "false") + "}\n";
+}
+
+// Whether the log's first line is older than the cutoff (or unreadable): only then is it rewritten
+bool needsTrim(const fs::path &log, long long cutoff) {
+    ifstream in(log);
+    string first;
+    if (!in || !getline(in, first)) return false;
+
+    const auto t = lineSlot(first);
+    return !t || *t <= cutoff;
+}
+
+void append(const fs::path &log, const string &line) {
     ofstream out(log, ios::app);
-    
-    out << "{\"t\":" << slot << ",\"p\":" << reading.percent
-        << ",\"c\":" << (reading.onAC ? "true" : "false") << "}\n";
+    out << line;
     out.flush();
-    
+
     if (!out)
         cerr << "battery: cannot write " << log << endl;
+}
+
+// Rewrites the log with only the readings after the cutoff, then the new one: one write per slot,
+// trimming or not. In place (truncated, not replaced by a new file), so the file keeps its inode:
+// the single-logger lock below and the shell's watch on the file are both held on it.
+void trimAndAppend(const fs::path &log, long long cutoff, const string &line) {
+    vector<string> kept;
+    {
+        ifstream in(log);
+        string l;
+        while (getline(in, l)) {
+            const auto t = lineSlot(l);
+            if (t && *t > cutoff) kept.push_back(l);    // half-written or foreign lines go too
+        }
+    }
+
+    string all;
+    for (const string &l : kept) all += l + "\n";
+    all += line;
+
+    ofstream out(log, ios::trunc);
+    out << all;
+    out.flush();
+
+    if (!out)
+        cerr << "battery: cannot rewrite " << log << endl;
 }
 
 // Sleeps until the next multiple of slotSecs, then returns the slot we woke up in
@@ -102,11 +155,13 @@ long long waitForSlot(long long slotSecs) {
 }
 
 int main(int argc, char **argv) {
-    const long long slotSecs = argc > 1 ? atoll(argv[1]) : 600;
-    if (slotSecs <= 0) {
-        cerr << "usage: battery [slot_secs] [log_file]" << endl;
+    const long long slotSecs = argc > 1 ? atoll(argv[1]) : 300;
+    const long long keepHours = argc > 3 ? atoll(argv[3]) : 72;
+    if (slotSecs <= 0 || keepHours <= 0) {
+        cerr << "usage: battery [slot_secs] [log_file] [keep_hours]" << endl;
         return 1;
     }
+    const long long keepSecs = keepHours * 3600;
 
     // not relative to the binary: installed, it sits in /bin/inei/
     const char *home = getenv("HOME");
@@ -128,7 +183,15 @@ int main(int argc, char **argv) {
         const long long slot = waitForSlot(slotSecs);
         if (lastSlot(log) == slot)
             continue;
-        if (const auto reading = readUPower())
-            append(log, slot, *reading);
+        const auto reading = readUPower();
+        if (!reading)
+            continue;
+
+        // keep only readings younger than keep_hours, counted back from this one
+        const long long cutoff = slot - keepSecs;
+        if (needsTrim(log, cutoff))
+            trimAndAppend(log, cutoff, format(slot, *reading));
+        else
+            append(log, format(slot, *reading));
     }
 }

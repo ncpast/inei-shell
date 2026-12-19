@@ -7,13 +7,9 @@ import "../../Theme"
 import "../../Utils"
 import "Components"
 
-// Hardware monitor: drops down from under the top bar when the sensor button (battery / CPU / GPU) is
-// clicked. Same background, transparency and corner radius as the top bar's dropdowns, same glass
-// rim as the notification cards. A tab switcher on top picks the battery, CPU or GPU page; the pages
-// slide sideways out of the window and its height follows the page shown.
-// The window's whole layout is here; Components/ has the pieces it's built from.
-// Only exists while shown (Bars/TopBar.qml loads it); everything it keeps a history of lives in
-// Utils/Monitors.qml.
+// Hardware monitor, where you can monitor your hardware...
+// CPU, GPU and battery data if it exists
+
 PanelWindow {
     id: monitor
 
@@ -34,7 +30,11 @@ PanelWindow {
     property var bar: null
 
     property bool shown: false              // set once created, so that opening animates
-    Component.onCompleted: Qt.callLater(() => monitor.shown = true)
+    Component.onCompleted: {
+        showTab()
+        pageItems.forEach(pg => pg.resized.connect(before => pageResized(pg, before)))
+        Qt.callLater(() => monitor.shown = true)
+    }
     readonly property bool open: shown && PopupStates.monitor_open
     // the window has the dropdowns' radius; the pane cards are inset by monitor_margin, so their
     // radius is the window's minus that margin and the two curves stay concentric
@@ -58,9 +58,78 @@ PanelWindow {
     implicitHeight: Theme.monitor_gap + pad + tabs.height + pad
         + Math.max(batteryPage.implicitHeight, cpuPage.implicitHeight, gpuPage.implicitHeight) + pad
 
-    // kept mapped while the card slides away
-    visible: open || slide.running || card.y > -card.height
+    // Mapped while open and while the card slides away. Unmapping waits until the slide's state has
+    // settled: closing sets `open` false a moment before the slide out starts, and unmapping right
+    // then (to map again as it started) made the window blink.
+    property bool mapped: false
+    visible: mapped
+    onOpenChanged: {
+        if (open) mapped = true
+        else Qt.callLater(unmapIfDone)
+    }
+    function unmapIfDone() { if (!open && !slide.running) mapped = false }
     mask: Region { item: card }
+
+    // ---- switching pages ---------------------------------------------------------------------
+    // One animation runs the whole switch: switchProgress goes 0 -> 1 at one pace
+    // (Theme.monitor_switch_duration / _easing), and the old page's fade and frost, the height and the
+    // new page's fade and frost are all worked out from it, so they can't drift apart. A switch
+    // starting while one is under way takes everything from where it is.
+    readonly property var pageItems: [batteryPage, cpuPage, gpuPage]
+    property Item targetPage: null     // the page switched to; set when a switch starts, not bound to tab
+    property real switchProgress: 1
+    property real fromHeight: 0        // the pages' height when the switch started
+
+    // tabIds.indexOf(tab), not tabIndex: run from onTabChanged, tabIndex may not have caught up yet
+    // (nor, between switches, the height bound to it: so that starts from the page that was shown)
+    function startSwitch() {
+        const to = pageItems[tabIds.indexOf(tab)]
+        const fades = pageItems.map(pg => pg.fade)   // read everything before changing anything
+        const shown = pageItems.find(pg => pg.arriving) ?? to
+        fromHeight = switchAnim.running ? pages.height : shown.implicitHeight
+        switchProgress = 0
+        targetPage = to
+        switchAnim.restart()                         // from here the height is fromHeight -> target's
+        pageItems.forEach((pg, i) => { pg.arriving = pg === to; pg.from = fades[i] })
+    }
+    // straight to the tab's page, no animation (when the window is created). Only the pages' roles:
+    // touching the height here, while the window is still being laid out, set off a binding loop
+    // on its `visible`.
+    function showTab() {
+        const to = pageItems[tabIds.indexOf(tab)]
+        switchAnim.stop()
+        switchProgress = 1
+        pageItems.forEach(pg => { pg.arriving = pg === to; pg.from = pg.arriving ? 1 : 0 })
+    }
+    // `tab` also changes once while the window is being created. Animated, that switch (with no page
+    // to start from) dropped the height to 0 and back, which moved the card's closed position and
+    // set off its slide before the window was even opened: it then slid in from nearly the end.
+    // Until it is shown, a tab change just puts the page there.
+    onTabChanged: shown ? startSwitch() : showTab()
+
+    // The page shown changing height by itself (the battery page's "time left" row comes and goes
+    // with the charger): the height eases there like a switch to the same page, its opacity staying
+    // put. Not while the window is created or sliding (still being laid out: see showTab()), and not
+    // mid-switch, where the height already follows the target page live.
+    function pageResized(pg, before) {
+        if (!pg.arriving || !open || slide.running || switchAnim.running || !(before > 0)) return
+        const fades = pageItems.map(p => p.fade)
+        pageItems.forEach((p, i) => p.from = fades[i])   // shown page stays at 1, the others at 0
+        fromHeight = before
+        switchProgress = 0
+        targetPage = pg
+        switchAnim.restart()
+    }
+
+    NumberAnimation {
+        id: switchAnim
+        target: monitor
+        property: "switchProgress"
+        from: 0
+        to: 1
+        duration: Theme.monitor_switch_duration
+        easing.type: Theme.monitor_switch_easing
+    }
 
     Shortcut {
         sequence: "Tab"
@@ -95,6 +164,7 @@ PanelWindow {
             id: slideBehavior
             NumberAnimation {
                 id: slide
+                onRunningChanged: if (!running) Qt.callLater(monitor.unmapIfDone)
                 duration: slideBehavior.targetValue >= 0 ? Theme.monitor_slide_in_duration : Theme.monitor_slide_out_duration
                 easing.type: Easing.OutCubic
             }
@@ -124,7 +194,8 @@ PanelWindow {
             Rectangle {
                 id: tabs
                 readonly property int inset: 4
-                readonly property real tabWidth: (width - 2 * inset) / monitor.tabIds.length
+                readonly property int gap: 4
+                readonly property real tabWidth: (width - 2 * inset - (monitor.tabIds.length - 1) * gap) / monitor.tabIds.length
 
                 width: parent.width
                 height: Theme.monitorPx(22) + 2 * inset
@@ -135,18 +206,20 @@ PanelWindow {
 
                 // the selection bar slides between the tabs
                 Rectangle {
-                    x: tabs.inset + monitor.tabIndex * tabs.tabWidth
+                    x: tabs.inset + monitor.tabIndex * (tabs.tabWidth + tabs.gap)
                     y: tabs.inset
                     width: tabs.tabWidth
                     height: Theme.monitorPx(22)
                     radius: tabs.radius - tabs.inset
-                    color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.88)
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.88)
                     Behavior on x { NumberAnimation { duration: Theme.monitor_page_duration; easing.type: Easing.OutCubic } }
                 }
 
                 Row {
                     x: tabs.inset
                     y: tabs.inset
+                    spacing: tabs.gap
+
                     Repeater {
                         // Each tab: its name and its headline reading, in that reading's colour. The model
                         // is fixed, so a tab isn't rebuilt (losing its hover or a click) when a reading changes.
@@ -192,9 +265,13 @@ PanelWindow {
                                     Behavior on color { ColorAnimation { duration: Theme.monitor_page_duration / 2 } }
                                 }
                             }
+                            // reaches halfway into the gaps either side, so the tabs' click areas
+                            // meet: the gaps are there to see, not dead spots for the pointer
                             MouseArea {
                                 id: tabMouse
                                 anchors.fill: parent
+                                anchors.leftMargin: -tabs.gap / 2
+                                anchors.rightMargin: -tabs.gap / 2
                                 enabled: tabItem.ok
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -205,13 +282,16 @@ PanelWindow {
                 }
             }
 
-            // Pages: side by side, the shown one slid into view; clipped at the window's edges so the
-            // other leaves the window entirely. The height follows the page shown.
+            // Pages: stacked in one place, the shown one opaque (Components/TabPage.qml); clipped at the
+            // window's edges. The height goes from where it was to the new page's along the switch.
             Item {
                 id: pages
                 width: parent.width
-                height: [batteryPage, cpuPage, gpuPage][monitor.tabIndex].implicitHeight
-                Behavior on height { NumberAnimation { duration: Theme.monitor_page_duration; easing.type: Easing.OutCubic } }
+                // Between switches it is the page's own height; a row coming or going there starts a
+                // height-only switch (pageResized()). Mid-switch the target moves along with it.
+                height: switchAnim.running
+                    ? monitor.fromHeight + (monitor.targetPage.implicitHeight - monitor.fromHeight) * monitor.switchProgress
+                    : [batteryPage, cpuPage, gpuPage][monitor.tabIndex].implicitHeight
 
                 Item {
                     id: viewport
@@ -222,13 +302,12 @@ PanelWindow {
 
                     Item {
                         id: strip
-                        x: -monitor.tabIndex * viewport.width
                         height: parent.height
-                        Behavior on x { NumberAnimation { duration: Theme.monitor_page_duration; easing.type: Easing.OutCubic } }
 
                         // ---- battery page ---------------------------------------------------
-                        Column {
+                        TabPage {
                             id: batteryPage
+                            progress: monitor.switchProgress
                             x: monitor.pad
                             width: pages.width
                             spacing: Theme.monitor_margin
@@ -321,9 +400,10 @@ PanelWindow {
                         }
 
                         // ---- CPU page -------------------------------------------------------
-                        Column {
+                        TabPage {
                             id: cpuPage
-                            x: viewport.width + monitor.pad
+                            progress: monitor.switchProgress
+                            x: monitor.pad
                             width: pages.width
                             spacing: Theme.monitor_margin
 
@@ -406,9 +486,10 @@ PanelWindow {
                         }
 
                         // ---- GPU page -------------------------------------------------------
-                        Column {
+                        TabPage {
                             id: gpuPage
-                            x: 2 * viewport.width + monitor.pad
+                            progress: monitor.switchProgress
+                            x: monitor.pad
                             width: pages.width
                             spacing: Theme.monitor_margin
 

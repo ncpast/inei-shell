@@ -1,23 +1,27 @@
 import QtQuick
 import "../../../Theme"
 
-// The last 24 hours of uptime, read left to right along the clock: a bar per half hour, as tall as
-// the charge then (the bin's last reading), green while on battery, orange while plugged in, with an
-// orange line and a bolt under the charging stretches. Readings only exist while the machine is up,
-// so time it was off stays an empty stretch of the axis. 100% / 0% lines with labels on the right,
-// the hours along the bottom.
+// The last Theme.battery_history_hours of uptime, read left to right along the clock: a bar per
+// Theme.battery_bar_minutes, as tall as the charge then (the last of the daemon's readings in it, one
+// every Theme.battery_log_minutes), green while on battery, orange while plugged in (in any of them), with an orange line and a bolt under the
+// charging stretches. Readings only exist while the machine is up, so time it was off stays an empty
+// stretch of the axis. 100% / 0% lines with labels on the right, the hours along the bottom.
 Item {
     id: chart
 
     property var  history: []                 // [{ t: ms, p: 0..100, c: plugged in }], oldest first
-    property int  bins: 48                    // half hours
+    property int  hours: Theme.battery_history_hours
+    property int  binMinutes: Theme.battery_bar_minutes
+    readonly property int bins: Math.max(1, Math.round(hours * 60 / binMinutes))
+    // an hour mark every this many hours: about four along the chart (3 h over 12 h, 6 h over 24 h)
+    readonly property int markHours: Math.max(1, Math.round(hours / 4))
     property color onBattery: Theme.okay
     property color charging: Theme.charging_color
     property string fontFamily: "Hack"
 
     implicitHeight: Theme.monitorPx(84)
 
-    Timer {                                   // the bins move on every half hour
+    Timer {                                   // the bins move on every binMinutes
         interval: 60 * 1000
         running: chart.visible
         repeat: true
@@ -40,8 +44,8 @@ Item {
             g.scale(s, s)
             const W = width / s - 1, H = height / s
             const left = 0, top = 6, bottom = H - 26, plotW = W - 30, plotH = bottom - top
-            const binMs = 24 * 3600 * 1000 / chart.bins
-            // bins end at the next half-hour boundary, so they line up with the clock
+            const binMs = chart.binMinutes * 60 * 1000
+            // bins end at the next bin boundary, so they line up with the clock
             const end = Math.ceil(Date.now() / binMs) * binMs
             const start = end - chart.bins * binMs
             const bw = plotW / chart.bins
@@ -50,17 +54,17 @@ Item {
             const label = (text, x, y) => { g.save(); g.scale(1 / s, 1 / s); g.fillText(text, x * s, y * s); g.restore() }
             g.textBaseline = "middle"
 
-            // the 6 hour marks falling inside the chart
+            // the hour marks (every markHours) falling inside the chart
             const marks = []
             for (let k = 0; k <= chart.bins; k++) {
                 const d = new Date(start + k * binMs)
-                if (d.getMinutes() === 0 && d.getHours() % 6 === 0) marks.push({ x: left + k * bw, hour: d.getHours() })
+                if (d.getMinutes() === 0 && d.getHours() % chart.markHours === 0) marks.push({ x: left + k * bw, hour: d.getHours() })
             }
 
-            // Dotted 100% / 0% lines and hour lines, on one grid: the pitch divides the 6 hours between
+            // Dotted 100% / 0% lines and hour lines, on one grid: the pitch divides the hours between
             // marks (and the height), so the dots meet where lines cross. (Dashed strokes can't: each
             // starts its own pattern.)
-            const apart = bw * 6 * 3600 * 1000 / binMs
+            const apart = bw * chart.markHours * 3600 * 1000 / binMs
             const dx = apart / Math.round(apart / 4)
             const rows = Math.round(plotH / 4), dy = plotH / rows
             const dot = (x, y) => { g.moveTo(x + 0.7, y); g.arc(x, y, 0.7, 0, 2 * Math.PI) }
@@ -90,12 +94,15 @@ Item {
                 if (i < 0 || i >= chart.bins) continue
                 bars[i] = { p: s.p, c: (bars[i] && bars[i].c) || s.c }
             }
+            // A gap between bars only while they're wide enough to keep one; thinner, they touch (each
+            // overlapping the next by half a unit, so no faint seams show between them).
+            const gap = bw >= 3 ? 1 : 0
             for (let i = 0; i < chart.bins; i++) {
                 const b = bars[i]
                 if (!b) continue
                 const h = Math.max(1, plotH * b.p / 100)
                 g.fillStyle = css(b.c ? chart.charging : chart.onBattery, 1)
-                g.fillRect(left + i * bw + 0.5, bottom - h, Math.max(1, bw - 1), h)
+                g.fillRect(left + i * bw + gap / 2, bottom - h, gap ? Math.max(1, bw - gap) : bw + 0.5, h)
             }
 
             // charging stretches: a rounded orange line under the bars; the longest gets a bolt, set in a
@@ -105,11 +112,12 @@ Item {
                 if (!(bars[i] && bars[i].c)) continue
                 let j = i
                 while (j + 1 < chart.bins && bars[j + 1] && bars[j + 1].c) j++
-                runs.push({ x0: left + i * bw + 1.5, x1: left + (j + 1) * bw - 1.5, n: j - i + 1 })
+                runs.push({ x0: left + i * bw + 1.5, x1: left + (j + 1) * bw - 1.5 })
                 i = j
             }
+            // the bolt goes on the longest run with room for it beside its gap in the line
             let best = null
-            for (const r of runs) if (r.n >= 4 && (!best || r.n > best.n)) best = r
+            for (const r of runs) if (r.x1 - r.x0 >= 30 && (!best || r.x1 - r.x0 > best.x1 - best.x0)) best = r
             const y = bottom + 6
             g.strokeStyle = css(chart.charging, 1)
             g.fillStyle = css(chart.charging, 1)

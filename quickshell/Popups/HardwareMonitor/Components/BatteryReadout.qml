@@ -52,7 +52,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: Theme.monitorPx(8)
         y: Theme.monitorPx(8)
-        text: "last 24 h"
+        text: `last ${Theme.battery_history_hours} h`
         font.family: "Hack"
         font.pixelSize: Theme.monitorFont(10)
         color: Theme.border
