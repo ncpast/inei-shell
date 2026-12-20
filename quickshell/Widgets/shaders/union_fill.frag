@@ -7,7 +7,7 @@
 //   inv = 1: `source` with the shape cut out of it  (the shadow, cut out under the dock)
 //
 // Compile after editing:
-//   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o union_fill.frag.qsb union_fill.frag
+//   /usr/lib/qt6/bin/qsb --glsl "100 es,300 es,120,150" --hlsl 50 --msl 12 -o union_fill.frag.qsb union_fill.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;

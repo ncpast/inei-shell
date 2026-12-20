@@ -29,7 +29,7 @@
 // The symbol's shape is found exactly as in coloured mode; only its colours differ.
 //
 // Compile after editing:
-//   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o colored_icon.frag.qsb colored_icon.frag
+//   /usr/lib/qt6/bin/qsb --glsl "100 es,300 es,120,150" --hlsl 50 --msl 12 -o colored_icon.frag.qsb colored_icon.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -69,11 +69,17 @@ float minAlpha(vec2 uv, float r) {
     return m;
 }
 
+// The tile's sample colours and which of them count as tile, filled in main(). Kept at module level
+// instead of passed as array arguments: those get copied with array initializers, which GLSL ES 1.00
+// does not have (NVIDIA rejects them).
+vec3 tileCols[10];
+bool tileOk[10];
+
 // How much of the symbol a colour is: 0 = tile, 1 = symbol (the distance to the nearest tile colour).
-float symbolAmount(vec3 col, vec3 tc[10], bool tok[10]) {
+float symbolAmount(vec3 col) {
     float d = 1e9;
     for (int i = 0; i < 10; i++)
-        if (tok[i]) d = min(d, distance(col, tc[i]));
+        if (tileOk[i]) d = min(d, distance(col, tileCols[i]));
     if (d > 1e8) return 1.0;
     return smoothstep(0.14, 0.32, d);
 }
@@ -86,9 +92,11 @@ void main() {
     const float COMPLEX_CELLS = 4.0;      // this many distinct colours in the symbol (Chrome 6, GIMP 4; Brave, Steam, a calculator 1-2): white
     // ~13% in from the edges: still on the tile for icons with transparent padding around it
     // (common, ~6-10%), and inside the rounded corners
-    vec2 pts[N] = vec2[N](vec2(0.25, 0.14), vec2(0.50, 0.13), vec2(0.75, 0.14),
-                          vec2(0.25, 0.86), vec2(0.50, 0.87), vec2(0.75, 0.86),
-                          vec2(0.13, 0.35), vec2(0.13, 0.65), vec2(0.87, 0.35), vec2(0.87, 0.65));
+    // filled one by one: GLSL ES 1.00 / GLSL 1.20 have no array constructors (NVIDIA rejects them)
+    vec2 pts[N];
+    pts[0] = vec2(0.25, 0.14); pts[1] = vec2(0.50, 0.13); pts[2] = vec2(0.75, 0.14);
+    pts[3] = vec2(0.25, 0.86); pts[4] = vec2(0.50, 0.87); pts[5] = vec2(0.75, 0.86);
+    pts[6] = vec2(0.13, 0.35); pts[7] = vec2(0.13, 0.65); pts[8] = vec2(0.87, 0.35); pts[9] = vec2(0.87, 0.65);
     vec4 s[N];
     int opaque = 0;
     for (int i = 0; i < N; i++) {
@@ -129,8 +137,7 @@ void main() {
         else if (i < 6) { tBot += s[i].rgb; nBot += 1.0; }
     }
     tileChroma = nTile > 0.0 ? tileChroma / nTile : 0.0;
-    vec3 tcols[N];
-    for (int i = 0; i < N; i++) tcols[i] = s[i].rgb;
+    for (int i = 0; i < N; i++) { tileCols[i] = s[i].rgb; tileOk[i] = ok[i]; }
     tTop = nTop > 0.0 ? tTop / nTop : tBot / max(nBot, 1.0);
     tBot = nBot > 0.0 ? tBot / nBot : tTop;
     // ownColor: the symbol's two colours (top, bottom), read from the icon's own pixels on a 16 x 16 grid: the opaque
@@ -155,18 +162,19 @@ void main() {
             if (pass == 1) {
                 float best = -1.0;
                 for (int b = 0; b < 12; b++) {
-                    float sc = mass[b] + 0.5 * (mass[(b + 11) % 12] + mass[(b + 1) % 12]);
+                    // neighbours wrap around the hue circle (no integer % in GLSL ES 1.00 / GLSL 1.20)
+                    float sc = mass[b] + 0.5 * (mass[b == 0 ? 11 : b - 1] + mass[b == 11 ? 0 : b + 1]);
                     if (sc > best) { best = sc; bestBin = b; }
                 }
             }
             for (int i = 0; i < 256; i++) {
-                vec2 uv = (vec2(float(i % 16), float(i / 16)) + 0.5) / 16.0;
+                vec2 uv = (vec2(mod(float(i), 16.0), floor(float(i) / 16.0)) + 0.5) / 16.0;
                 vec4 q = unpremul(texture(source, uv));
                 if (q.a < 0.9) continue;
-                if (symbolAmount(q.rgb, tcols, ok) < 0.5) continue;
+                if (symbolAmount(q.rgb) < 0.5) continue;
                 float qmx = max(q.r, max(q.g, q.b)), qch = qmx - min(q.r, min(q.g, q.b));
                 float qh = qch < 1e-4 ? 0.0 : (qmx == q.r ? mod((q.g - q.b) / qch, 6.0) : (qmx == q.g ? (q.b - q.r) / qch + 2.0 : (q.r - q.g) / qch + 4.0)) / 6.0;
-                int bin = int(floor(qh * 12.0)) % 12;
+                int bin = int(mod(floor(qh * 12.0), 12.0));
                 if (pass == 0) {
                     nAll += 1.0;
                     float ql = dot(q.rgb, vec3(0.299, 0.587, 0.114));
@@ -183,8 +191,8 @@ void main() {
                 float wt0 = (1.0 - uv.y) * (1.0 - uv.y), wb0 = uv.y * uv.y;
                 plainT += q.rgb * wt0; pT += wt0;
                 plainB += q.rgb * wb0; pB += wb0;
-                int dist = abs(bin - bestBin);
-                if (min(dist, 12 - dist) > 1) continue;
+                int dist = bin > bestBin ? bin - bestBin : bestBin - bin; // no integer abs() in GLSL 1.20
+                if (dist > 1 && 12 - dist > 1) continue; // hue-circle distance > 1 bin, without integer min()
                 float wc = 0.05 + qch;
                 sumT += q.rgb * wt0 * wc; nT += wt0 * wc;
                 sumB += q.rgb * wb0 * wc; nB += wb0 * wc;

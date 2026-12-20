@@ -13,7 +13,7 @@
 // keys) sit mid-way.
 //
 // Compile after editing:
-//   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o tinted_icon.frag.qsb tinted_icon.frag
+//   /usr/lib/qt6/bin/qsb --glsl "100 es,300 es,120,150" --hlsl 50 --msl 12 -o tinted_icon.frag.qsb tinted_icon.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -40,9 +40,11 @@ void main() {
     const int N = 10;
     // ~13% in from the edges: still on the tile for icons with transparent padding around it
     // (common, ~6-10%), and inside the rounded corners
-    vec2 pts[N] = vec2[N](vec2(0.25, 0.14), vec2(0.50, 0.13), vec2(0.75, 0.14),
-                          vec2(0.25, 0.86), vec2(0.50, 0.87), vec2(0.75, 0.86),
-                          vec2(0.13, 0.35), vec2(0.13, 0.65), vec2(0.87, 0.35), vec2(0.87, 0.65));
+    // filled one by one: GLSL ES 1.00 / GLSL 1.20 have no array constructors (NVIDIA rejects them)
+    vec2 pts[N];
+    pts[0] = vec2(0.25, 0.14); pts[1] = vec2(0.50, 0.13); pts[2] = vec2(0.75, 0.14);
+    pts[3] = vec2(0.25, 0.86); pts[4] = vec2(0.50, 0.87); pts[5] = vec2(0.75, 0.86);
+    pts[6] = vec2(0.13, 0.35); pts[7] = vec2(0.13, 0.65); pts[8] = vec2(0.87, 0.35); pts[9] = vec2(0.87, 0.65);
     vec4 s[N];
     int opaque = 0;
     for (int i = 0; i < N; i++) {

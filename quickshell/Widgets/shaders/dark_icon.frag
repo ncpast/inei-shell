@@ -13,7 +13,7 @@
 // share is swapped for darkColor, so edges stay smooth instead of being cut at a threshold.
 //
 // Compile after editing:
-//   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o dark_icon.frag.qsb dark_icon.frag
+//   /usr/lib/qt6/bin/qsb --glsl "100 es,300 es,120,150" --hlsl 50 --msl 12 -o dark_icon.frag.qsb dark_icon.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -64,7 +64,9 @@ void main() {
     vec3 c = unpremul(p);
 
     // near-black, colourless tile (from the middle of each edge): leave the icon as it is
-    vec2 pts[4] = vec2[4](vec2(0.5, 0.13), vec2(0.5, 0.87), vec2(0.13, 0.5), vec2(0.87, 0.5));
+    // filled one by one: GLSL ES 1.00 / GLSL 1.20 have no array constructors (NVIDIA rejects them)
+    vec2 pts[4];
+    pts[0] = vec2(0.5, 0.13); pts[1] = vec2(0.5, 0.87); pts[2] = vec2(0.13, 0.5); pts[3] = vec2(0.87, 0.5);
     float tl = 0.0, tc = 0.0, n = 0.0;
     for (int i = 0; i < 4; i++) {
         vec4 q = texture(source, pts[i]);

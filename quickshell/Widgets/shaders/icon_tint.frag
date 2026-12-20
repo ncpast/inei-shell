@@ -13,7 +13,7 @@
 // (white) and only its alpha falls off; where white meets a colour the whiteness share fades smoothly.
 //
 // Compile after editing:
-//   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o icon_tint.frag.qsb icon_tint.frag
+//   /usr/lib/qt6/bin/qsb --glsl "100 es,300 es,120,150" --hlsl 50 --msl 12 -o icon_tint.frag.qsb icon_tint.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;

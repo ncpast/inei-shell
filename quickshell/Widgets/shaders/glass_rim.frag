@@ -7,7 +7,7 @@
 // corners don't get a thicker band. Rendered supersampled (ThemedIcon), so it's anti-aliased.
 //
 // Compile after editing:
-//   /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o glass_rim.frag.qsb glass_rim.frag
+//   /usr/lib/qt6/bin/qsb --glsl "100 es,300 es,120,150" --hlsl 50 --msl 12 -o glass_rim.frag.qsb glass_rim.frag
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
