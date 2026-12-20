@@ -8,9 +8,12 @@
 
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/timerfd.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -97,7 +100,7 @@ string format(long long slot, const Reading &reading) {
         + ",\"c\":" + (reading.onAC ? "true" : "false") + "}\n";
 }
 
-// Whether the log's first line is older than the cutoff (or unreadable): only then is it rewritten
+// Whether the log's first line is older than the cutoff (or unreadable): then it is rewritten
 bool needsTrim(const fs::path &log, long long cutoff) {
     ifstream in(log);
     string first;
@@ -116,17 +119,15 @@ void append(const fs::path &log, const string &line) {
         cerr << "battery: cannot write " << log << endl;
 }
 
-// Rewrites the log with only the readings after the cutoff, then the new one: one write per slot,
-// trimming or not. In place (truncated, not replaced by a new file), so the file keeps its inode:
-// the single-logger lock below and the shell's watch on the file are both held on it.
-void trimAndAppend(const fs::path &log, long long cutoff, const string &line) {
+// Keeps readings in (cutoff, slot) plus the new one, in place so the inode (lock, shell watch) stays
+void trimAndAppend(const fs::path &log, long long cutoff, long long slot, const string &line) {
     vector<string> kept;
     {
         ifstream in(log);
         string l;
         while (getline(in, l)) {
             const auto t = lineSlot(l);
-            if (t && *t > cutoff) kept.push_back(l);    // half-written or foreign lines go too
+            if (t && *t > cutoff && *t < slot) kept.push_back(l);   // half-written or foreign lines go too
         }
     }
 
@@ -142,16 +143,39 @@ void trimAndAppend(const fs::path &log, long long cutoff, const string &line) {
         cerr << "battery: cannot rewrite " << log << endl;
 }
 
-// Sleeps until the next multiple of slotSecs, then returns the slot we woke up in
-long long waitForSlot(long long slotSecs) {
+long long nextSlot(long long slotSecs) {
     timespec now{};
     clock_gettime(CLOCK_REALTIME, &now);
-    const timespec next{now.tv_sec - now.tv_sec % slotSecs + slotSecs, 0};
+    return now.tv_sec - now.tv_sec % slotSecs + slotSecs;
+}
 
-    while (clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &next, nullptr) == EINTR) {}
+// Sleeps until the next slot on the wall clock, re-aiming if the clock is set (NTP fixing the RTC)
+long long waitForSlot(int timer, long long slotSecs) {
+    while (true) {
+        const long long next = nextSlot(slotSecs);
+        const itimerspec at{{0, 0}, {static_cast<time_t>(next), 0}};
 
-    clock_gettime(CLOCK_REALTIME, &now);
-    return now.tv_sec - now.tv_sec % slotSecs;
+        if (timerfd_settime(timer, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &at, nullptr) < 0) {
+            cerr << "battery: timerfd_settime failed: " << strerror(errno) << endl;
+            sleep(static_cast<unsigned>(slotSecs));
+            continue;
+        }
+        if (nextSlot(slotSecs) != next)     // clock set between reading it and arming
+            continue;
+
+        uint64_t expirations;
+        if (read(timer, &expirations, sizeof expirations) < 0) {
+            if (errno != ECANCELED && errno != EINTR) {
+                cerr << "battery: timer read failed: " << strerror(errno) << endl;
+                sleep(1);
+            }
+            continue;                       // clock was set (or interrupted): aim again
+        }
+
+        timespec now{};
+        clock_gettime(CLOCK_REALTIME, &now);
+        return now.tv_sec - now.tv_sec % slotSecs;
+    }
 }
 
 int main(int argc, char **argv) {
@@ -179,9 +203,16 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    const int timer = timerfd_create(CLOCK_REALTIME, TFD_CLOEXEC);
+    if (timer < 0) {
+        cerr << "battery: timerfd_create failed: " << strerror(errno) << endl;
+        return 1;
+    }
+
     while (true) {
-        const long long slot = waitForSlot(slotSecs);
-        if (lastSlot(log) == slot)
+        const long long slot = waitForSlot(timer, slotSecs);
+        const auto last = lastSlot(log);
+        if (last == slot)
             continue;
         const auto reading = readUPower();
         if (!reading)
@@ -189,8 +220,8 @@ int main(int argc, char **argv) {
 
         // keep only readings younger than keep_hours, counted back from this one
         const long long cutoff = slot - keepSecs;
-        if (needsTrim(log, cutoff))
-            trimAndAppend(log, cutoff, format(slot, *reading));
+        if (needsTrim(log, cutoff) || (last && *last > slot))
+            trimAndAppend(log, cutoff, slot, format(slot, *reading));
         else
             append(log, format(slot, *reading));
     }
