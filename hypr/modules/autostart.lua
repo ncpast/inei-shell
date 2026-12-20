@@ -47,7 +47,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd([[sh -c '[ "$LOCK_ON_LOGIN" = 1 ] && export QS_LOCK_AT_START=1; QS_ICON_THEME=$(gsettings get org.gnome.desktop.interface icon-theme | tr -d "\047") exec quickshell']])
     hl.exec_cmd([[udiskie --notify --automount --tray --file-manager nautilus --terminal "kitty --directory"]])
     hl.exec_cmd("hyprctl setcursor breeze_cursors 24")
-    hl.exec_cmd("kwalletd6 --kwallet6")          -- KDE wallet daemon
+    hl.exec_cmd("ksecretd")                       -- KDE wallet + Secret Service (org.freedesktop.secrets; Discord login etc.)
     hl.exec_cmd("hyprsunset --temperature 4500") -- night-light style warm color temp
 
     hl.exec_cmd("wl-paste --type text --watch cliphist store -max-items 10 store")

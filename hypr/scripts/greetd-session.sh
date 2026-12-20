@@ -13,6 +13,7 @@ if grep -Eq 'enabled[[:space:]]*=[[:space:]]*true' "$switch" 2>/dev/null; then
     printf '\033[2J\033[H\033[?25l' 2>/dev/null
     # silence Hyprland's console output (ASCII logo + log lines); its real log is still written to
     # $XDG_RUNTIME_DIR/hypr/<instance>/hyprland.log
-    exec env LOCK_ON_LOGIN=1 /usr/bin/start-hyprland >/dev/null 2>&1
+    # launch-hyprland.sh sets up the GPU (NVIDIA only in MUX mode), shared with tuigreet logins
+    exec env LOCK_ON_LOGIN=1 "$(dirname "$0")/launch-hyprland.sh" >/dev/null 2>&1
 fi
 exit 0

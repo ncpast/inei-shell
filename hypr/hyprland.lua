@@ -70,7 +70,7 @@ hl.config({
 
         allow_session_lock_restore = true, -- a restarted quickshell can take the lock back after a crash
 
-        vrr = 1, -- variable refresh rate / G-Sync, where the monitor supports it
+        vrr = 0, -- variable refresh rate / G-Sync, where the monitor supports it. DISABLE WHEN USING DGPU!
     },
 })
 
