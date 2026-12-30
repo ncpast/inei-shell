@@ -57,7 +57,7 @@ hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("/home/siro/.config/hypr/scripts/togg
 -- KEYBINDINGS - CLIPBOARD, SCREENSHOTS & COLOR PICKER
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd([[bash -c "wl-copy $(cliphist list | rofi -dmenu -p 'Search Clipboard' | cliphist decode)"]]), { description = "clipboard-history" })
 
-hl.bind("Print",         hl.dsp.exec_cmd("hyprshot -m region -m eDP-1 -o /tmp/screenshots"),                       { description = "screenshot" })
+hl.bind("Print",         hl.dsp.exec_cmd("hyprshot -m region -o /tmp/screenshots"),                       { description = "screenshot" })
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd("hyprshot -m region --raw | satty --filename -"),     { description = "screenshot-edit" })
 
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a"), { description = "color-picker" })

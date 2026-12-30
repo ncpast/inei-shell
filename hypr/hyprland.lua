@@ -7,16 +7,9 @@
 -- (colors.lua / autofloat-enabled.lua are required by the modules that use them)
 
 -- MONITORS
--- eDP-1: 2880x1620 @120 Hz, or @60 Hz on the power-saver profile (modules/monitor.lua)
+-- >>> Your own screens go in modules/monitor-settings.lua <<<
+require("modules.external").setup()
 require("modules.monitor").apply()
-
-hl.monitor({
-    output   = "",
-    mode     = "preferred",
-    position = "auto",
-    scale    = 1,
-    mirror   = "eDP-1",
-})
 
 -- ENVIRONMENT VARIABLES
 hl.env("XCURSOR_SIZE", "24")
