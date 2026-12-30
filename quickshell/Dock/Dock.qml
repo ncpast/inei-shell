@@ -841,11 +841,13 @@ Variants {
                                                 appName: cell.icon
                                                 joinedGlass: true
 
-                                                // hover: lighter, press: darker (as the desktop icons); the layer is rendered at
-                                                // twice the size so the icon stays sharp when it's scaled
+                                                // hover: lighter, press: darker (as the desktop icons). The layer has exactly twice
+                                                // the pixels the icon covers at rest on this screen: shrinking it 2:1 is both smooth
+                                                // and sharp (more than that gets jagged edges, or blurry ones with mipmaps)
+                                                readonly property int layerSize: Math.round(win.base * win.devicePixelRatio) * 2
                                                 layer.enabled: !cell.isDivider
                                                 layer.smooth: true
-                                                layer.textureSize: Qt.size(width * 2, height * 2)
+                                                layer.textureSize: Qt.size(layerSize, layerSize)
                                                 layer.effect: MultiEffect {
                                                     brightness: cell.pressed ? (Theme.tintDesktopIcons ? -0.1 : -0.35) : (cell.hovered ? 0.1 : 0)
                                                     Behavior on brightness { NumberAnimation { duration: 100; easing.type: Easing.InOutQuad } }
