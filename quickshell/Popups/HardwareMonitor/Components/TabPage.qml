@@ -45,6 +45,7 @@ Column {
     // charts' canvases, which took 20-30 ms (several dropped frames) right as it started fading in.
     // Opacity 0 isn't drawn either.
     opacity: fade
+    z: arriving ? 1 : 0             // on top: a hidden page above still blocks hover, even disabled
     enabled: arriving && fade > 0   // no clicks on a page that isn't showing yet (its rows' kill buttons)
 
     layer.enabled: fade > 0 && fade < 1 && Theme.monitor_switch_blur > 0
