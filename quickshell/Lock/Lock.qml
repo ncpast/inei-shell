@@ -57,7 +57,8 @@ Scope {
 
     function beginDim() {
         pendingSuspend = false
-        undimAnim.stop()
+        undimStep.stop()
+        undimFailsafe.stop()
         dimAnim.restart()
     }
 
@@ -69,7 +70,12 @@ Scope {
         busy = false
         Quickshell.execDetached([scriptDir + "/suspend.sh", "--resumed"])
         resumed()
-        if (dim > 0) undimAnim.restart()
+        if (dim > 0) {
+            undimProgress = 0
+            undimLast = Date.now()
+            undimStep.restart()
+            undimFailsafe.restart()
+        }
     }
 
     function lock() {
@@ -299,13 +305,29 @@ Scope {
         onFinished: Quickshell.execDetached([root.scriptDir + "/suspend.sh", "--now"])
     }
 
-    NumberAnimation {
-        id: undimAnim
-        target: root
-        property: "dim"
-        to: 0
-        duration: 500
-        easing.type: Easing.OutCubic
+    // Back from black after waking up. Stepped by a plain Timer, like the fade at login: a QML
+    // animation may never run while the screens are still coming back, which left everything black.
+    // The failsafe removes the black outright.
+    property double undimProgress: 0     // ms of fade done
+    property double undimLast: 0
+    readonly property int undimDuration: 500
+    Timer {
+        id: undimStep
+        interval: 16
+        repeat: true
+        onTriggered: {
+            const now = Date.now()
+            root.undimProgress += Math.min(now - root.undimLast, 33)
+            root.undimLast = now
+            const t = Math.min(1, root.undimProgress / root.undimDuration)
+            root.dim = Math.pow(1 - t, 3)                   // ease-out cubic
+            if (t >= 1) { undimStep.stop(); undimFailsafe.stop() }
+        }
+    }
+    Timer {
+        id: undimFailsafe
+        interval: 2000
+        onTriggered: { undimStep.stop(); root.dim = 0 }
     }
 
     // logind: "PrepareForSleep (false,)" = just woke up, "(true,)" = about to sleep
@@ -427,5 +449,8 @@ Scope {
         // true once the lock covers every screen (Hyprland autostart waits for it before the wallpaper)
         function isLocked(): bool { return sessionLock.secure }
         function suspend(): void { root.suspend() }
+        // backup for logind's wake-up signal (suspend.sh); does nothing if that already arrived
+        function wake(): void { if (root.dim > 0 && !undimStep.running) root.handleResume() }
+        function dimLevel(): real { return root.dim }
     }
 }
