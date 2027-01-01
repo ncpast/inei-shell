@@ -38,7 +38,15 @@ make -C "$SRC/hp/hyprbars" -j"$(nproc)"
 install_so "$SRC/hp/hyprbars/hyprbars.so"
 
 echo "== dynamic-cursors =="
-git clone -q --depth 1 https://github.com/VirtCode/hypr-dynamic-cursors "$SRC/dc"
+git clone -q https://github.com/VirtCode/hypr-dynamic-cursors "$SRC/dc"
+# main follows unreleased Hyprland, so use the commit its hyprpm.toml pins for this release.
+HL_COMMIT="$(sed -n 's/^#define GIT_COMMIT_HASH *"\([0-9a-f]*\)".*/\1/p' /usr/include/hyprland/src/version.h)"
+PIN="$(sed -n "s/^ *\[\"${HL_COMMIT:-none}\", *\"\([0-9a-f]*\)\"\].*/\1/p" "$SRC/dc/hyprpm.toml")"
+if [ -n "$PIN" ]; then
+  git -C "$SRC/dc" checkout -q "$PIN" && echo "using pinned commit ${PIN:0:7}"
+else
+  echo "no pin for Hyprland ${HL_COMMIT:-unknown}, building main" >&2
+fi
 make -C "$SRC/dc" all -j"$(nproc)"
 install_so "$SRC/dc/out/dynamic-cursors.so"
 
