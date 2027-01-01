@@ -5,17 +5,21 @@ import Quickshell.Services.Pam
 import QtQuick
 import "../Utils"
 
-// Session lock: `qs ipc call lock lock` (SUPER+L, menu) or idle.
-// `qs ipc call lock lockNow`: same, but instantly (no fade). At login (greetd autologin) the
-// lock is taken while quickshell loads instead, see "Locked from the start" below.
-// Suspend: `qs ipc call lock suspend` (suspend.sh, lockscreen button): lock, fade to
-// black, suspend; on resume (logind PrepareForSleep false) reset + refocus + fade back.
-// The password state is shared, so every monitor shows the same field.
-//
-// Hyprland draws black behind a session-lock surface, so the lock itself can't fade
-// over the desktop. Instead a normal overlay layer showing the identical UI fades in,
-// then the real lock takes over; on unlock the overlay is shown again, the lock is
-// released underneath it, and the overlay fades out to the desktop.
+
+/*
+Session lock: qs ipc call lock lock (SUPER+L, menu) or idle.
+qs ipc call lock lockNow: same, but instantly (no fade). At login (greetd autologin) the
+lock is taken while quickshell loads instead, see "Locked from the start" below.
+
+qs ipc call lock suspend: lock, fade to black and sleep, see Sleep.qml.
+The password state is shared, so every monitor shows the same field.
+
+Hyprland draws black behind a session-lock surface, so the lock itself can't fade
+over the desktop. Instead a normal overlay layer showing the identical UI fades in,
+then the real lock takes over; on unlock the overlay is shown again, the lock is
+released underneath it, and the overlay fades out to the desktop.
+*/
+
 Scope {
     id: root
 
@@ -40,42 +44,18 @@ Scope {
     readonly property int fadeInDuration: 350
     readonly property int fadeOutDuration: 450
 
-    // suspend state
-    property real dim: 0                 // black fade over the lockscreen before sleeping
-    property bool pendingSuspend: false  // suspend requested, waiting for the lock to be secure
-    readonly property string scriptDir: Quickshell.env("HOME") + "/.config/hypr/scripts"
-    signal resumed()                     // surfaces re-grab keyboard focus on this
+    // going to sleep and waking up
+    Sleep { id: sleep; lock: root }
+    readonly property real dim: sleep.dim
+    readonly property bool secure: sessionLock.secure   // the lock covers every screen
+    signal resumed()                                    // surfaces re-grab keyboard focus on this
 
-    function suspend() {
-        if (pendingSuspend || dim > 0) return
-        pendingSuspend = true
-        // a half-typed password shouldn't survive the sleep
-        if (!unlocking) { password = ""; failed = false }
-        if (sessionLock.secure) beginDim()
-        else lock()                      // continues from onSecureChanged
-    }
-
-    function beginDim() {
-        pendingSuspend = false
-        undimStep.stop()
-        undimFailsafe.stop()
-        dimAnim.restart()
-    }
-
-    function handleResume() {
-        pendingSuspend = false
-        dimAnim.stop()
+    // after waking up: empty field, ready to type
+    function reset() {
         password = ""
         failed = false
         busy = false
-        Quickshell.execDetached([scriptDir + "/suspend.sh", "--resumed"])
         resumed()
-        if (dim > 0) {
-            undimProgress = 0
-            undimLast = Date.now()
-            undimStep.restart()
-            undimFailsafe.restart()
-        }
     }
 
     function lock() {
@@ -294,62 +274,6 @@ Scope {
         }
     }
 
-    NumberAnimation {
-        id: dimAnim
-        target: root
-        property: "dim"
-        to: 1
-        duration: 300
-        easing.type: Easing.InCubic
-        // the screen is black now: do the actual suspend (suspend.sh --now)
-        onFinished: Quickshell.execDetached([root.scriptDir + "/suspend.sh", "--now"])
-    }
-
-    // Back from black after waking up. Stepped by a plain Timer, like the fade at login: a QML
-    // animation may never run while the screens are still coming back, which left everything black.
-    // The failsafe removes the black outright.
-    property double undimProgress: 0     // ms of fade done
-    property double undimLast: 0
-    readonly property int undimDuration: 500
-    Timer {
-        id: undimStep
-        interval: 16
-        repeat: true
-        onTriggered: {
-            const now = Date.now()
-            root.undimProgress += Math.min(now - root.undimLast, 33)
-            root.undimLast = now
-            const t = Math.min(1, root.undimProgress / root.undimDuration)
-            root.dim = Math.pow(1 - t, 3)                   // ease-out cubic
-            if (t >= 1) { undimStep.stop(); undimFailsafe.stop() }
-        }
-    }
-    Timer {
-        id: undimFailsafe
-        interval: 2000
-        onTriggered: { undimStep.stop(); root.dim = 0 }
-    }
-
-    // logind: "PrepareForSleep (false,)" = just woke up, "(true,)" = about to sleep
-    // (lid close etc. that didn't go through suspend(): lock, best effort).
-    Process {
-        running: true
-        // Wrapped so gdbus can't be orphaned: the shell kills it on SIGTERM (quickshell
-        // reload/exit), and polls quickshell ($PPID) so it also exits when quickshell is
-        // killed outright. (setpriv --pdeathsig didn't work for this.)
-        command: ["sh", "-c",
-            "gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 & g=$!; " +
-            "trap 'kill $g 2>/dev/null' EXIT INT TERM; " +
-            "while kill -0 $PPID 2>/dev/null && kill -0 $g 2>/dev/null; do sleep 2; done"]
-        stdout: SplitParser {
-            onRead: line => {
-                if (line.indexOf("PrepareForSleep") === -1) return
-                if (line.indexOf("false") !== -1) root.handleResume()
-                else if (!root.pendingSuspend && root.dim === 0) root.lock()
-            }
-        }
-    }
-
     WlSessionLock {
         id: sessionLock
         locked: false
@@ -359,7 +283,6 @@ Scope {
             if (secure && !root.unlocking) root.overlayShown = false
             if (secure) root.startCoverFade()                               // login lock: fade in from black
             if (secure) root.releaseLoginInput()                            // login lock: desktop + keybinds back
-            if (secure && root.pendingSuspend) root.beginDim()
         }
 
         LockSurface {
@@ -448,9 +371,6 @@ Scope {
         function lockNow(): void { root.lockNow() }
         // true once the lock covers every screen (Hyprland autostart waits for it before the wallpaper)
         function isLocked(): bool { return sessionLock.secure }
-        function suspend(): void { root.suspend() }
-        // backup for logind's wake-up signal (suspend.sh); does nothing if that already arrived
-        function wake(): void { if (root.dim > 0 && !undimStep.running) root.handleResume() }
-        function dimLevel(): real { return root.dim }
+        function suspend(): void { sleep.sleep() }
     }
 }

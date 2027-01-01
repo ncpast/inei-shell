@@ -181,7 +181,7 @@ Row {
             label: "Sleep",
             icon: "󰤄",
             type: "command",
-            action: ["/home/siro/.config/hypr/scripts/suspend.sh"]
+            action: ["qs", "ipc", "call", "lock", "suspend"]
         },
         "Lock Screen": {
             label: "Lock Screen",

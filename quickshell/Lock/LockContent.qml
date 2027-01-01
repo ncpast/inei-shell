@@ -473,7 +473,7 @@ Item {
                     model: [
                         { letter: "", label: "Shut Down", command: ["systemctl", "poweroff"] },
                         { letter: "", label: "Reboot",    command: ["systemctl", "reboot"] },
-                        { letter: "󰤄", label: "Suspend",   command: [Quickshell.env("HOME") + "/.config/hypr/scripts/suspend.sh"] }
+                        { letter: "󰤄", label: "Suspend",   command: ["qs", "ipc", "call", "lock", "suspend"] }
                     ]
 
                     Item {

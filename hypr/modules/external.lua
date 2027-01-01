@@ -22,6 +22,12 @@ function M.name()
     return nil
 end
 
+-- Turn its picture "off" or "on" (it stays connected, windows don't move). Used around a sleep by quickshell (Lock/Sleep.qml).
+function M.power(action)
+    local name = M.name()
+    if name then hl.dispatch(hl.dsp.dpms({ action = action, monitor = name })) end
+end
+
 local function sync_wallpaper()
     hl.exec_cmd("$HOME/.config/hypr/scripts/sync-wallpaper.sh")
 end
